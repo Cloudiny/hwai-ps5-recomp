@@ -15,10 +15,10 @@ El análisis directo del dump desencriptado de *Hyrule Warriors: Age of Imprison
 |---|---|---|
 | **Title / Program ID** | `04003F40232DE000` (NCM Update `196608`) | 64-bit **AArch64** (`flags: 0x27`, espacio de direcciones Switch 2 de 39 bits). 100% compatible con lifter estático AArch64→C. |
 | **Motor y SDK** | **Koei Tecmo `KTGL For Ounce`** · `NintendoSDK_NVN-20_5_15-Release` · `NintendoSDK_movie-20_5_15-Release` | Motor C++ propietario muy compacto (NO es UE5). |
-| **Tamaño total NSO0 `.text`** | **`38.90 MiB`** (`main` 30.48 MiB + `sdk` 7.71 MiB + `subsdk0` 0.69 MiB + `rtld` 0.01 MiB; total segmentos `58.55 MiB`) | **`142,393` funciones / `362` chunks**. Mucho más pequeño que *Orbitals* (`640 MiB` `eboot.bin`); entra cómodamente en PS5 `FMEM = 1 GiB` con `CODE_BASE = 0x40000000`. |
+| **Tamaño total NSO0 `.text`** | **`39.25 MiB`** en `Update 196608` (`main` 30.84 MiB + `sdk` 7.71 MiB + `subsdk0` 0.69 MiB + `rtld` 0.01 MiB) | **`142,393` funciones / `362` chunks**. Mucho más pequeño que *Orbitals* (`640 MiB` `eboot.bin`); entra cómodamente en PS5 `FMEM = 1 GiB` con `CODE_BASE = 0x40000000`. |
 | **API Gráfica / Shaders** | **Switch 2 NVN2 (Ampere)** + hooks de FSR en motor | Bajada Ampere→SPIR-V vía `nvn2_lower.cpp` + `hwaoi_xlate` (parcheado con `StorageImageReadWithoutFormat` y F16 texel fetch). |
 | **Video y Audio** | `NintendoSDK_movie` (**VP9 / WebM**) + **`hwopus` (Opus)** + `audout`/`audren` | Mismos códecs ya resueltos en `ps5-sdk`: `libavcodec.a` (VP9) en `port_video_ps5.c` y `opus_*.o` + `libSceAudioOut` (`240↔256` @ 48 kHz). |
-| **Coincidencia con Upstream** | `rtld`, `sdk` y `subsdk0` coinciden byte-a-byte con los SHA-256 de `config/games/hwaoi-update-196608.json` | El perfil objetivo `196608` coincide exactamente con el dump analizado (pendiente verificar `main` y `main.npdm` al terminar la extracción del paquete de actualización). |
+| **Coincidencia con Upstream** | **5/5 SHA-256 verificados** (`main`, `main.npdm`, `rtld`, `sdk`, `subsdk0`) + **`2,153` archivos RomFS (`43 GiB` standalone)** | Coincidencia 100% exacta byte-a-byte con `config/games/hwaoi-update-196608.json`. |
 
 ---
 

@@ -15,10 +15,10 @@ Direct inspection of the decrypted *Hyrule Warriors: Age of Imprisonment* (`Upda
 |---|---|---|
 | **Title / Program ID** | `04003F40232DE000` (NCM Update `196608`) | 64-bit **AArch64** (`flags: 0x27`, 39-bit Switch 2 address space). Fully compatible with static AArch64→C lifter. |
 | **Engine & SDK** | **Koei Tecmo `KTGL For Ounce`** · `NintendoSDK_NVN-20_5_15-Release` · `NintendoSDK_movie-20_5_15-Release` | Compact proprietary C++ engine (not UE5). |
-| **Total NSO0 `.text`** | **`38.90 MiB`** (`main` 30.48 MiB + `sdk` 7.71 MiB + `subsdk0` 0.69 MiB + `rtld` 0.01 MiB; total segments `58.55 MiB`) | **`142,393` functions / `362` chunks**. Significantly smaller than *Orbitals* (`640 MiB` `eboot.bin`); fits comfortably within PS5 `FMEM = 1 GiB` at `CODE_BASE = 0x40000000`. |
+| **Total NSO0 `.text`** | **`39.25 MiB`** on `Update 196608` (`main` 30.84 MiB + `sdk` 7.71 MiB + `subsdk0` 0.69 MiB + `rtld` 0.01 MiB) | **`142,393` functions / `362` chunks**. Significantly smaller than *Orbitals* (`640 MiB` `eboot.bin`); fits comfortably within PS5 `FMEM = 1 GiB` at `CODE_BASE = 0x40000000`. |
 | **Graphics API / Shaders** | **Switch 2 NVN2 (Ampere)** + in-engine FSR hooks | Ampere→SPIR-V lowering via `nvn2_lower.cpp` + patched `hwaoi_xlate` (`StorageImageReadWithoutFormat` + F16 scalar texel fetch). |
 | **Video & Audio** | `NintendoSDK_movie` (**VP9 / WebM**) + **`hwopus` (Opus)** + `audout`/`audren` | Already solved in `ps5-sdk`: `libavcodec.a` (VP9) via `port_video_ps5.c` and `opus_*.o` + `libSceAudioOut` (`240↔256` @ 48 kHz). |
-| **Upstream Hash Match** | `rtld`, `sdk`, and `subsdk0` match `config/games/hwaoi-update-196608.json` SHA-256 byte-for-byte | Exact match to pinned `196608` profile (`main` & `main.npdm` verified once update archive extraction completes). |
+| **Upstream Hash Match** | **5/5 SHA-256 verified** (`main`, `main.npdm`, `rtld`, `sdk`, `subsdk0`) + **`2,153` RomFS files (`43 GiB` standalone)** | 100% byte-for-byte match against `config/games/hwaoi-update-196608.json`. |
 
 ---
 
