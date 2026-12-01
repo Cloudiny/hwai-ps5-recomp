@@ -70,7 +70,7 @@ SDK_DIR = _resolve_sdk_dir()
 KIT_DIR = SDK_DIR / "kit"
 TOOLS_DIR = SDK_DIR / "tools" / "bin"
 
-DEFAULT_MODULES = ("main", "sdk")
+DEFAULT_MODULES = ("main", "subsdk0", "sdk")
 GEN_WARN_FLAGS = (
     "-fno-strict-aliasing",
     "-Wno-return-type",
@@ -245,7 +245,7 @@ def discover_game_paths(game_dir: Path) -> tuple[Path, Path | None, Path | None,
 
 
 def validate_exefs(exefs_dir: Path, expected_path: Path | None = None) -> tuple[dict, dict[str, str]]:
-    required = ("main", "sdk", "rtld", "main.npdm")
+    required = ("main", "subsdk0", "sdk", "rtld", "main.npdm")
     for name in required:
         if not (exefs_dir / name).is_file():
             raise SystemExit(f"Missing required ExeFS file: {exefs_dir / name}")
@@ -253,7 +253,11 @@ def validate_exefs(exefs_dir: Path, expected_path: Path | None = None) -> tuple[
     expected_data: dict = {}
     if expected_path is not None and expected_path.is_file():
         expected_data = json.loads(expected_path.read_text(encoding="utf-8"))
-        want_hashes: dict[str, str] = expected_data.get("exefs_sha256", {})
+        want_hashes: dict[str, str] = dict(expected_data.get("exefs_sha256", {}))
+        if not want_hashes and isinstance(expected_data.get("modules"), dict):
+            want_hashes.update(expected_data["modules"])
+            if expected_data.get("npdm_sha256"):
+                want_hashes["main.npdm"] = expected_data["npdm_sha256"]
         actual_hashes: dict[str, str] = {}
         for name in sorted(want_hashes):
             p = exefs_dir / name
@@ -560,7 +564,7 @@ def stage_packed_game_files(
     exefs_dst = out_dir / "game" / "exefs"
     exefs_dst.mkdir(parents=True, exist_ok=True)
     staged_exefs: list[str] = []
-    for name in ("main", "sdk", "rtld", "main.npdm"):
+    for name in ("main", "subsdk0", "sdk", "rtld", "main.npdm"):
         src = exefs_src / name
         if src.is_file():
             dst = exefs_dst / name
@@ -716,9 +720,13 @@ def build_ninja_for_chunks(
         *(cmd_arg(d) for d in build_runtime_ps5.port_c_defines()),
         "-march=znver2",
         "-ffp-contract=off",
-        "-O2",
+        "-Os",
+        "-fno-asynchronous-unwind-tables",
+        "-fno-unwind-tables",
         "-ffunction-sections",
         "-fdata-sections",
+        "-DNDEBUG",
+        "-DHWAOI_ALLOW_EXPERIMENTAL_BOOT=1",
         "-DPORT_PS5=1",
         "-D_setjmp=setjmp",
         *GEN_WARN_FLAGS,
@@ -977,9 +985,9 @@ def link_and_package(
         caps_data = json.loads(caps_path.read_text(encoding="utf-8"))
         ini_text = gen_ps5_ini.generate_ps5_ini(
             caps=caps_data,
-            res="2560x1440",
+            res="1920x1080",
             hz=60,
-            frame_gen="fsr3",
+            frame_gen="off",
             storage_root=storage_root,
         )
         write_if_changed(out_dir / INI_NAME, ini_text)
@@ -1030,10 +1038,12 @@ def build_port(
         else work_root / "out" / (f"{TITLE_ID}-headless" if mode == "headless" else TITLE_ID)
     )
 
-    expected_candidates = sorted((UPSTREAM_TOOLS / "data").glob("expected-*.json")) if (UPSTREAM_TOOLS / "data").is_dir() else []
-    patches_candidates = sorted(UPSTREAM_RECOMP.glob("patches-*.txt")) if UPSTREAM_RECOMP.is_dir() else []
+    hwaoi_profile = UPSTREAM_ROOT / "config" / "games" / "hwaoi-update-196608.json"
+    hwaoi_patches = UPSTREAM_RECOMP / "patches-hwaoi196608-display.txt"
+    expected_path = hwaoi_profile if hwaoi_profile.is_file() else None
+    patches_path = hwaoi_patches if hwaoi_patches.is_file() else None
 
-    expected_data, exefs_hashes = validate_exefs(exefs_dir, expected_candidates[0] if expected_candidates else None)
+    expected_data, exefs_hashes = validate_exefs(exefs_dir, expected_path)
     print(f"[exefs] Validated {len(exefs_hashes)} files in {exefs_dir}")
 
     run_lift(
@@ -1041,7 +1051,7 @@ def build_port(
         gen_dir,
         DEFAULT_MODULES,
         jobs=job_count,
-        patches_txt=patches_candidates[0] if patches_candidates else None,
+        patches_txt=patches_path,
         force=force_lift,
     )
 

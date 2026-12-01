@@ -245,6 +245,7 @@ struct SDL_AudioStream {
     SDL_AudioStreamCallback callback;
     void *userdata;
     PortAudioOutStream *out;
+    float gain;
 };
 
 static void port_sdl_audio_pull_bridge(
@@ -311,6 +312,7 @@ SDL_AudioStream * SDLCALL SDL_OpenAudioDeviceStream(
     }
     s->callback = callback;
     s->userdata = userdata;
+    s->gain = 1.0f;
     s->out = port_audio_open(
         s->spec.channels,
         s->spec.freq,
@@ -333,15 +335,74 @@ bool SDLCALL SDL_PutAudioStreamData(SDL_AudioStream *stream, const void *buf, in
     if (stream == NULL || stream->out == NULL || buf == NULL || len <= 0) {
         return false;
     }
+    const float g = stream->gain;
+    if (stream->spec.format == SDL_AUDIO_S16) {
+        const int nsamples = len / (int)sizeof(int16_t);
+        if (nsamples <= 0) {
+            return true;
+        }
+        const int16_t *src = (const int16_t *)buf;
+        float tmp[2048];
+        int off = 0;
+        const float scale = g * (1.0f / 32768.0f);
+        while (off < nsamples) {
+            int chunk = nsamples - off;
+            if (chunk > (int)(sizeof(tmp) / sizeof(tmp[0]))) {
+                chunk = (int)(sizeof(tmp) / sizeof(tmp[0]));
+            }
+            for (int i = 0; i < chunk; ++i) {
+                tmp[i] = (float)src[off + i] * scale;
+            }
+            if (port_audio_push_f32(stream->out, tmp, chunk * (int)sizeof(float)) == 0) {
+                return false;
+            }
+            off += chunk;
+        }
+        return true;
+    }
+    if (g != 1.0f) {
+        const int nsamples = len / (int)sizeof(float);
+        const float *src = (const float *)buf;
+        float tmp[2048];
+        int off = 0;
+        while (off < nsamples) {
+            int chunk = nsamples - off;
+            if (chunk > (int)(sizeof(tmp) / sizeof(tmp[0]))) {
+                chunk = (int)(sizeof(tmp) / sizeof(tmp[0]));
+            }
+            for (int i = 0; i < chunk; ++i) {
+                tmp[i] = src[off + i] * g;
+            }
+            if (port_audio_push_f32(stream->out, tmp, chunk * (int)sizeof(float)) == 0) {
+                return false;
+            }
+            off += chunk;
+        }
+        return true;
+    }
     return port_audio_push_f32(stream->out, buf, len) != 0;
 }
 
-int SDLCALL SDL_GetAudioStreamQueued(SDL_AudioStream *stream);
 int SDLCALL SDL_GetAudioStreamQueued(SDL_AudioStream *stream) {
     if (stream == NULL || stream->out == NULL) {
         return 0;
     }
-    return port_audio_queued_bytes(stream->out);
+    int f32_bytes = port_audio_queued_bytes(stream->out);
+    if (stream->spec.format == SDL_AUDIO_S16) {
+        return f32_bytes / 2;
+    }
+    return f32_bytes;
+}
+
+bool SDLCALL SDL_SetAudioStreamGain(SDL_AudioStream *stream, float gain) {
+    if (stream == NULL) {
+        return false;
+    }
+    if (gain < 0.0f) {
+        gain = 0.0f;
+    }
+    stream->gain = gain;
+    return true;
 }
 
 bool SDLCALL SDL_ClearAudioStream(SDL_AudioStream *stream) {

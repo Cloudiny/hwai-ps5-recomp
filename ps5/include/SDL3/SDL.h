@@ -67,6 +67,7 @@ typedef Uint32 SDL_AudioDeviceID;
 typedef Uint32 SDL_AudioFormat;
 
 #define SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK ((SDL_AudioDeviceID)0xFFFFFFFFu)
+#define SDL_AUDIO_S16 ((SDL_AudioFormat)0x8010u)
 #define SDL_AUDIO_F32 ((SDL_AudioFormat)0x8120u)
 
 typedef struct SDL_AudioSpec {
@@ -94,6 +95,8 @@ SDL_AudioStream * SDLCALL SDL_OpenAudioDeviceStream(
 );
 SDL_AudioDeviceID SDLCALL SDL_GetAudioStreamDevice(SDL_AudioStream *stream);
 bool SDLCALL SDL_PutAudioStreamData(SDL_AudioStream *stream, const void *buf, int len);
+int SDLCALL SDL_GetAudioStreamQueued(SDL_AudioStream *stream);
+bool SDLCALL SDL_SetAudioStreamGain(SDL_AudioStream *stream, float gain);
 bool SDLCALL SDL_ClearAudioStream(SDL_AudioStream *stream);
 bool SDLCALL SDL_ResumeAudioStreamDevice(SDL_AudioStream *stream);
 bool SDLCALL SDL_PauseAudioStreamDevice(SDL_AudioStream *stream);
