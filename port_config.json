@@ -1,0 +1,16 @@
+{
+  "slug": "hwai",
+  "title": "Hyrule Warriors: Age of Imprisonment",
+  "app_name": "PS5HwaiBuilder",
+  "title_id": "PPSA99202",
+  "upstream_repo": "hwaoi-recomp",
+  "data_slug": "hwai-ps5",
+  "ini_name": "hwai.ini",
+  "runtime_lib": "libhwairt_ps5.a",
+  "xlate_bin": "hwai_xlate",
+  "env_prefix": "HWAI",
+  "c_prefix": "hwai",
+  "scenario": "monolithic_platform",
+  "code_base": "0x40000000",
+  "flexible_memory_bytes": 1073741824
+}
