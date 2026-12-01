@@ -41,10 +41,15 @@ import setup_ps5_headers  # noqa: E402
 
 _ENV_UPSTREAM = env_get("UPSTREAM_SRC")
 _ENV_SDK = env_get("PS5_SDK_SRC")
+_VENDORED_UPSTREAM = PROJECT_ROOT / "third_party" / "upstream"
 UPSTREAM_RUNTIME = (
     Path(_ENV_UPSTREAM).expanduser().resolve() / "runtime"
     if _ENV_UPSTREAM
-    else PROJECT_ROOT.parent / UPSTREAM_REPO_NAME / "runtime"
+    else (
+        _VENDORED_UPSTREAM / "runtime"
+        if (_VENDORED_UPSTREAM / "runtime").is_dir()
+        else PROJECT_ROOT.parent / UPSTREAM_REPO_NAME / "runtime"
+    )
 )
 PS5_DIR = PROJECT_ROOT / "ps5"
 PS5_INCLUDE_DIR = PS5_DIR / "include"

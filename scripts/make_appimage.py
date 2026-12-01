@@ -198,6 +198,11 @@ def stage_appdir(
     if ufs2_src.is_dir():
         _copy_clean_tree(ufs2_src, share_root / "tools" / "ufs2tool")
 
+    upstream_src = PROJECT_ROOT / "third_party" / "upstream"
+    if upstream_src.is_dir():
+        (share_root / "third_party").mkdir(parents=True, exist_ok=True)
+        _copy_clean_tree(upstream_src, share_root / "third_party" / "upstream")
+
     shutil.copy2(PROJECT_ROOT / "port_config.json", share_root / "port_config.json")
     (share_root / "docs").mkdir(parents=True, exist_ok=True)
     shutil.copy2(PROJECT_ROOT / "docs" / "ps5_vk_caps.json", share_root / "docs" / "ps5_vk_caps.json")

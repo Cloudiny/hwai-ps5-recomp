@@ -41,6 +41,9 @@ def _resolve_upstream_root() -> Path:
     env_upstream = env_get("UPSTREAM_SRC")
     if env_upstream:
         return Path(env_upstream).expanduser().resolve()
+    vendored = PROJECT_ROOT / "third_party" / "upstream"
+    if (vendored / "tools").is_dir():
+        return vendored
     return PROJECT_ROOT.parent / UPSTREAM_REPO_NAME
 
 
