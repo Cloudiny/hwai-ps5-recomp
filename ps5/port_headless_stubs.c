@@ -70,6 +70,9 @@ WEAK int probe_splash(void) { return 0; }
 WEAK int probe_aoc(void) { return 0; }
 WEAK int probe_kernel(void) { return 0; }
 WEAK int probe_services(void) { return 0; }
+WEAK int probe_input_services(void) { return 0; }
+WEAK int probe_romfs_storage(void) { return 0; }
+WEAK int probe_present_color(void) { return 0; }
 
 #if !defined(PORT_PS5_VULKAN)
 /* ---- Window / display / vsync / menu seams (provided by gfx_window.c + port_display_ps5.c + ui/menu.cpp in Vulkan mode) ---- */

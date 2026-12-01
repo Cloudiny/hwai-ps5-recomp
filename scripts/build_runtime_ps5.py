@@ -195,7 +195,8 @@ def is_skipped_upstream(src: Path, mode: str) -> tuple[bool, str]:
     if stem.endswith("_probe") or stem.endswith("_probe_win"):
         return True, "standalone probe"
     if (
-        stem.endswith("_win")
+        src.suffix == ".rc"
+        or stem.endswith("_win")
         or stem.endswith("_sdl")
         or stem.startswith("imgui_impl_sdl")
         or stem.startswith("imgui_impl_win")
@@ -447,6 +448,8 @@ def build_runtime(
         "-ffunction-sections",
         "-fdata-sections",
         "-fno-strict-aliasing",
+        "-DNDEBUG",
+        "-DHWAOI_ALLOW_EXPERIMENTAL_BOOT=1",
         "-DPORT_PS5=1",
         *(
             [

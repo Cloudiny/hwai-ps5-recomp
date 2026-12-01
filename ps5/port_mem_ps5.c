@@ -595,9 +595,7 @@ static void ps5_fault_signal_handler(int sig, siginfo_t *si, void *uctx) {
             c.access = (mc_err & 16ULL) ? 8 : ((mc_err & 2ULL) ? 1 : 0);
             c.addr = fault_addr;
         }
-        if (known && self.dli_fbase != NULL && at.dli_fbase != self.dli_fbase) {
-            c.module = at.dli_fname ? at.dli_fname : "unknown module";
-        }
+        (void)self;
         chook(&c);
     }
 
@@ -647,14 +645,28 @@ int plat_mem_reserve(uint64_t addr, uint64_t n, int watch) {
         return 0;
     }
 
-    void *va = (void *)(uintptr_t)aligned_addr;
-    int32_t rc = sceKernelReserveVirtualRange(&va, (size_t)aligned_size, 0, (size_t)PORT_UNIT_64K);
-    if (rc != 0 || (uint64_t)(uintptr_t)va != aligned_addr) {
-        if (rc == 0 && va != NULL) {
-            (void)sceKernelMunmap(va, (size_t)aligned_size);
+    /* PS5 FW 13.59 rejects contiguous sceKernelReserveVirtualRange() > 16 GiB (0x80ff0101).
+     * Reserve large guest windows (e.g. 64 GiB alias region) in contiguous <= 16 GiB slices
+     * and roll back all slices atomically if any slice fails or relocates. */
+    const uint64_t k_max_slice = 16ULL << 30;
+    uint64_t reserved = 0;
+    while (reserved < aligned_size) {
+        uint64_t remain = aligned_size - reserved;
+        uint64_t slice = (remain > k_max_slice) ? k_max_slice : remain;
+        uint64_t want = aligned_addr + reserved;
+        void *va = (void *)(uintptr_t)want;
+        int32_t rc = sceKernelReserveVirtualRange(&va, (size_t)slice, 0, (size_t)PORT_UNIT_64K);
+        if (rc != 0 || (uint64_t)(uintptr_t)va != want) {
+            if (rc == 0 && va != NULL) {
+                (void)sceKernelMunmap(va, (size_t)slice);
+            }
+            if (reserved > 0) {
+                (void)sceKernelMunmap((void *)(uintptr_t)aligned_addr, (size_t)reserved);
+            }
+            vm_unlock();
+            return 0;
         }
-        vm_unlock();
-        return 0;
+        reserved += slice;
     }
 
     g_ranges[cur_n].base = aligned_addr;
@@ -728,6 +740,16 @@ int plat_mem_reserve_in(uint64_t lo, uint64_t hi, uint64_t n, uint64_t align, in
     return 0;
 }
 
+typedef struct {
+    void *va;
+    int64_t phys;
+    size_t aligned;
+} PortDmemAllocRec;
+
+#define PORT_MAX_DMEM_ALLOCS 512u
+static PortDmemAllocRec g_dmem_allocs[PORT_MAX_DMEM_ALLOCS];
+static uint32_t g_dmem_alloc_count = 0;
+
 void *plat_mem_alloc(size_t n) {
     if (n == 0) {
         return NULL;
@@ -751,8 +773,50 @@ void *plat_mem_alloc(size_t n) {
         return calloc(1, n);
     }
     memset(va, 0, aligned);
+    vm_lock();
+    if (g_dmem_alloc_count < PORT_MAX_DMEM_ALLOCS) {
+        g_dmem_allocs[g_dmem_alloc_count++] = (PortDmemAllocRec){va, phys, aligned};
+    }
+    vm_unlock();
     return va;
 }
+
+void plat_mem_free(void *p, size_t n) {
+    (void)n;
+    if (!p) {
+        return;
+    }
+    int found = 0;
+    int64_t phys = 0;
+    size_t aligned = 0;
+    vm_lock();
+    for (uint32_t i = 0; i < g_dmem_alloc_count; ++i) {
+        if (g_dmem_allocs[i].va == p) {
+            phys = g_dmem_allocs[i].phys;
+            aligned = g_dmem_allocs[i].aligned;
+            g_dmem_allocs[i] = g_dmem_allocs[--g_dmem_alloc_count];
+            found = 1;
+            break;
+        }
+    }
+    vm_unlock();
+    if (found) {
+        (void)sceKernelMunmap(p, aligned);
+        (void)sceKernelReleaseDirectMemory(phys, aligned);
+    } else {
+        free(p);
+    }
+}
+
+void plat_commit_in(const uint64_t *base, const uint64_t *size, int n, uint64_t *in) {
+    (void)base;
+    (void)size;
+    if (in && n > 0) {
+        memset(in, 0, (size_t)n * sizeof(*in));
+    }
+}
+
+void plat_trim_working_set(void) {}
 
 int plat_mem_commit(uint64_t addr, size_t n) {
     int eager = (__atomic_load_n(&g_demand_commit, __ATOMIC_ACQUIRE) == 0);
@@ -1221,10 +1285,12 @@ uint64_t plat_mem_resident(uint64_t base, uint64_t size) {
     return 0;
 }
 
+#ifdef PLAT_VM_N
 void plat_vm_stats(PlatVmStat out[PLAT_VM_N]) {
     if (out) {
         memset(out, 0, PLAT_VM_N * sizeof(*out));
     }
 }
+#endif
 
 #endif /* __has_include("platform/platform.h") */

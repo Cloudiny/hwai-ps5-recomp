@@ -32,8 +32,6 @@ static PFN_vkAllocateDescriptorSets s_pfn_vkAllocateDescriptorSets = NULL;
 static uint64_t s_gen_vkAllocateDescriptorSets = 0u;
 static PFN_vkAllocateMemory s_pfn_vkAllocateMemory = NULL;
 static uint64_t s_gen_vkAllocateMemory = 0u;
-static PFN_vkAntiLagUpdateAMD s_pfn_vkAntiLagUpdateAMD = NULL;
-static uint64_t s_gen_vkAntiLagUpdateAMD = 0u;
 static PFN_vkBeginCommandBuffer s_pfn_vkBeginCommandBuffer = NULL;
 static uint64_t s_gen_vkBeginCommandBuffer = 0u;
 static PFN_vkBindBufferMemory s_pfn_vkBindBufferMemory = NULL;
@@ -90,14 +88,14 @@ static PFN_vkCmdDrawIndexed s_pfn_vkCmdDrawIndexed = NULL;
 static uint64_t s_gen_vkCmdDrawIndexed = 0u;
 static PFN_vkCmdDrawIndexedIndirect s_pfn_vkCmdDrawIndexedIndirect = NULL;
 static uint64_t s_gen_vkCmdDrawIndexedIndirect = 0u;
+static PFN_vkCmdDrawIndirect s_pfn_vkCmdDrawIndirect = NULL;
+static uint64_t s_gen_vkCmdDrawIndirect = 0u;
 static PFN_vkCmdEndQuery s_pfn_vkCmdEndQuery = NULL;
 static uint64_t s_gen_vkCmdEndQuery = 0u;
 static PFN_vkCmdEndRendering s_pfn_vkCmdEndRendering = NULL;
 static uint64_t s_gen_vkCmdEndRendering = 0u;
 static PFN_vkCmdEndRenderingKHR s_pfn_vkCmdEndRenderingKHR = NULL;
 static uint64_t s_gen_vkCmdEndRenderingKHR = 0u;
-static PFN_vkCmdExecuteCommands s_pfn_vkCmdExecuteCommands = NULL;
-static uint64_t s_gen_vkCmdExecuteCommands = 0u;
 static PFN_vkCmdFillBuffer s_pfn_vkCmdFillBuffer = NULL;
 static uint64_t s_gen_vkCmdFillBuffer = 0u;
 static PFN_vkCmdPipelineBarrier s_pfn_vkCmdPipelineBarrier = NULL;
@@ -118,8 +116,6 @@ static PFN_vkCmdSetAlphaToCoverageEnableEXT s_pfn_vkCmdSetAlphaToCoverageEnableE
 static uint64_t s_gen_vkCmdSetAlphaToCoverageEnableEXT = 0u;
 static PFN_vkCmdSetBlendConstants s_pfn_vkCmdSetBlendConstants = NULL;
 static uint64_t s_gen_vkCmdSetBlendConstants = 0u;
-static PFN_vkCmdSetCheckpointNV s_pfn_vkCmdSetCheckpointNV = NULL;
-static uint64_t s_gen_vkCmdSetCheckpointNV = 0u;
 static PFN_vkCmdSetColorBlendEnableEXT s_pfn_vkCmdSetColorBlendEnableEXT = NULL;
 static uint64_t s_gen_vkCmdSetColorBlendEnableEXT = 0u;
 static PFN_vkCmdSetColorBlendEquationEXT s_pfn_vkCmdSetColorBlendEquationEXT = NULL;
@@ -170,6 +166,8 @@ static PFN_vkCmdSetViewport s_pfn_vkCmdSetViewport = NULL;
 static uint64_t s_gen_vkCmdSetViewport = 0u;
 static PFN_vkCmdSetViewportWithCount s_pfn_vkCmdSetViewportWithCount = NULL;
 static uint64_t s_gen_vkCmdSetViewportWithCount = 0u;
+static PFN_vkCmdUpdateBuffer s_pfn_vkCmdUpdateBuffer = NULL;
+static uint64_t s_gen_vkCmdUpdateBuffer = 0u;
 static PFN_vkCmdWriteBufferMarkerAMD s_pfn_vkCmdWriteBufferMarkerAMD = NULL;
 static uint64_t s_gen_vkCmdWriteBufferMarkerAMD = 0u;
 static PFN_vkCmdWriteTimestamp s_pfn_vkCmdWriteTimestamp = NULL;
@@ -370,18 +368,8 @@ static PFN_vkGetPhysicalDeviceSurfaceSupportKHR s_pfn_vkGetPhysicalDeviceSurface
 static uint64_t s_gen_vkGetPhysicalDeviceSurfaceSupportKHR = 0u;
 static PFN_vkGetPipelineCacheData s_pfn_vkGetPipelineCacheData = NULL;
 static uint64_t s_gen_vkGetPipelineCacheData = 0u;
-static PFN_vkGetPipelineExecutableInternalRepresentationsKHR s_pfn_vkGetPipelineExecutableInternalRepresentationsKHR = NULL;
-static uint64_t s_gen_vkGetPipelineExecutableInternalRepresentationsKHR = 0u;
-static PFN_vkGetPipelineExecutablePropertiesKHR s_pfn_vkGetPipelineExecutablePropertiesKHR = NULL;
-static uint64_t s_gen_vkGetPipelineExecutablePropertiesKHR = 0u;
-static PFN_vkGetPipelineExecutableStatisticsKHR s_pfn_vkGetPipelineExecutableStatisticsKHR = NULL;
-static uint64_t s_gen_vkGetPipelineExecutableStatisticsKHR = 0u;
 static PFN_vkGetQueryPoolResults s_pfn_vkGetQueryPoolResults = NULL;
 static uint64_t s_gen_vkGetQueryPoolResults = 0u;
-static PFN_vkGetQueueCheckpointData2NV s_pfn_vkGetQueueCheckpointData2NV = NULL;
-static uint64_t s_gen_vkGetQueueCheckpointData2NV = 0u;
-static PFN_vkGetQueueCheckpointDataNV s_pfn_vkGetQueueCheckpointDataNV = NULL;
-static uint64_t s_gen_vkGetQueueCheckpointDataNV = 0u;
 static PFN_vkGetSemaphoreCounterValue s_pfn_vkGetSemaphoreCounterValue = NULL;
 static uint64_t s_gen_vkGetSemaphoreCounterValue = 0u;
 static PFN_vkGetSwapchainImagesKHR s_pfn_vkGetSwapchainImagesKHR = NULL;
@@ -443,9 +431,7 @@ static PFN_vkVoidFunction port_vk_resolve_instance(const char *name, VkInstance 
     VkInstance inst = (explicit_inst != VK_NULL_HANDLE)
                           ? explicit_inst
                           : __atomic_load_n(&g_port_vk_instance, __ATOMIC_ACQUIRE);
-    if (inst == VK_NULL_HANDLE) {
-        return NULL;
-    }
+    if (inst == VK_NULL_HANDLE) { return NULL; }
     return vk_icdGetInstanceProcAddr(inst, name);
 }
 
@@ -458,26 +444,18 @@ static PFN_vkVoidFunction port_vk_resolve_device(const char *name, VkDevice expl
     PFN_vkGetDeviceProcAddr gdpa = __atomic_load_n(&g_port_vk_get_dev_proc, __ATOMIC_ACQUIRE);
     if (!gdpa && inst != VK_NULL_HANDLE) {
         gdpa = (PFN_vkGetDeviceProcAddr)vk_icdGetInstanceProcAddr(inst, "vkGetDeviceProcAddr");
-        if (gdpa) {
-            __atomic_store_n(&g_port_vk_get_dev_proc, gdpa, __ATOMIC_RELEASE);
-        }
+        if (gdpa) { __atomic_store_n(&g_port_vk_get_dev_proc, gdpa, __ATOMIC_RELEASE); }
     }
     PFN_vkVoidFunction fn = NULL;
-    if (gdpa && dev != VK_NULL_HANDLE) {
-        fn = gdpa(dev, name);
-    }
-    if (!fn && inst != VK_NULL_HANDLE) {
-        fn = vk_icdGetInstanceProcAddr(inst, name);
-    }
+    if (gdpa && dev != VK_NULL_HANDLE) { fn = gdpa(dev, name); }
+    if (!fn && inst != VK_NULL_HANDLE) { fn = vk_icdGetInstanceProcAddr(inst, name); }
     return fn;
 }
 
 VKAPI_ATTR VkResult VKAPI_CALL vkAcquireNextImage2KHR(VkDevice device, const VkAcquireNextImageInfoKHR* pAcquireInfo, uint32_t* pImageIndex) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkAcquireNextImage2KHR, __ATOMIC_ACQUIRE);
-    PFN_vkAcquireNextImage2KHR fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkAcquireNextImage2KHR, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkAcquireNextImage2KHR fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkAcquireNextImage2KHR, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkAcquireNextImage2KHR)port_vk_resolve_device("vkAcquireNextImage2KHR", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -491,9 +469,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkAcquireNextImage2KHR(VkDevice device, const VkA
 VKAPI_ATTR VkResult VKAPI_CALL vkAcquireNextImageKHR(VkDevice device, VkSwapchainKHR swapchain, uint64_t timeout, VkSemaphore semaphore, VkFence fence, uint32_t* pImageIndex) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkAcquireNextImageKHR, __ATOMIC_ACQUIRE);
-    PFN_vkAcquireNextImageKHR fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkAcquireNextImageKHR, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkAcquireNextImageKHR fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkAcquireNextImageKHR, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkAcquireNextImageKHR)port_vk_resolve_device("vkAcquireNextImageKHR", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -507,9 +483,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkAcquireNextImageKHR(VkDevice device, VkSwapchai
 VKAPI_ATTR VkResult VKAPI_CALL vkAllocateCommandBuffers(VkDevice device, const VkCommandBufferAllocateInfo* pAllocateInfo, VkCommandBuffer* pCommandBuffers) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkAllocateCommandBuffers, __ATOMIC_ACQUIRE);
-    PFN_vkAllocateCommandBuffers fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkAllocateCommandBuffers, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkAllocateCommandBuffers fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkAllocateCommandBuffers, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkAllocateCommandBuffers)port_vk_resolve_device("vkAllocateCommandBuffers", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -523,9 +497,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkAllocateCommandBuffers(VkDevice device, const V
 VKAPI_ATTR VkResult VKAPI_CALL vkAllocateDescriptorSets(VkDevice device, const VkDescriptorSetAllocateInfo* pAllocateInfo, VkDescriptorSet* pDescriptorSets) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkAllocateDescriptorSets, __ATOMIC_ACQUIRE);
-    PFN_vkAllocateDescriptorSets fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkAllocateDescriptorSets, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkAllocateDescriptorSets fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkAllocateDescriptorSets, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkAllocateDescriptorSets)port_vk_resolve_device("vkAllocateDescriptorSets", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -541,18 +513,15 @@ VKAPI_ATTR VkResult VKAPI_CALL vkAllocateMemory(VkDevice device, const VkMemoryA
         for (const VkBaseInStructure *ext = (const VkBaseInStructure *)pAllocateInfo->pNext; ext; ext = ext->pNext) {
             if (ext->sType == VK_STRUCTURE_TYPE_IMPORT_MEMORY_HOST_POINTER_INFO_EXT) {
                 const VkImportMemoryHostPointerInfoEXT *imp = (const VkImportMemoryHostPointerInfoEXT *)ext;
-                if (imp->pHostPointer) {
-                    if (!port_ps5_mem_back_import((uint64_t)(uintptr_t)imp->pHostPointer, (uint64_t)pAllocateInfo->allocationSize)) {
-                        return VK_ERROR_OUT_OF_HOST_MEMORY;
-                    }
+                if (imp->pHostPointer && !port_ps5_mem_back_import((uint64_t)(uintptr_t)imp->pHostPointer, (uint64_t)pAllocateInfo->allocationSize)) {
+                    return VK_ERROR_OUT_OF_HOST_MEMORY;
                 }
             }
         }
     }
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkAllocateMemory, __ATOMIC_ACQUIRE);
-    PFN_vkAllocateMemory fn = (__builtin_expect(cached_gen == cur_gen, 1))
-        ? __atomic_load_n(&s_pfn_vkAllocateMemory, __ATOMIC_ACQUIRE) : NULL;
+    PFN_vkAllocateMemory fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkAllocateMemory, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkAllocateMemory)port_vk_resolve_device("vkAllocateMemory", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -563,28 +532,10 @@ VKAPI_ATTR VkResult VKAPI_CALL vkAllocateMemory(VkDevice device, const VkMemoryA
     return fn ? fn(device, pAllocateInfo, pAllocator, pMemory) : VK_ERROR_EXTENSION_NOT_PRESENT;
 }
 
-VKAPI_ATTR void VKAPI_CALL vkAntiLagUpdateAMD(VkDevice device, const VkAntiLagDataAMD* pData) {
-    uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
-    uint64_t cached_gen = __atomic_load_n(&s_gen_vkAntiLagUpdateAMD, __ATOMIC_ACQUIRE);
-    PFN_vkAntiLagUpdateAMD fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkAntiLagUpdateAMD, __ATOMIC_ACQUIRE)
-                        : NULL;
-    if (__builtin_expect(!fn, 0)) {
-        fn = (PFN_vkAntiLagUpdateAMD)port_vk_resolve_device("vkAntiLagUpdateAMD", device);
-        if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
-            __atomic_store_n(&s_pfn_vkAntiLagUpdateAMD, fn, __ATOMIC_RELEASE);
-            __atomic_store_n(&s_gen_vkAntiLagUpdateAMD, cur_gen, __ATOMIC_RELEASE);
-        }
-    }
-    if (fn) { fn(device, pData); }
-}
-
 VKAPI_ATTR VkResult VKAPI_CALL vkBeginCommandBuffer(VkCommandBuffer commandBuffer, const VkCommandBufferBeginInfo* pBeginInfo) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkBeginCommandBuffer, __ATOMIC_ACQUIRE);
-    PFN_vkBeginCommandBuffer fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkBeginCommandBuffer, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkBeginCommandBuffer fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkBeginCommandBuffer, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkBeginCommandBuffer)port_vk_resolve_device("vkBeginCommandBuffer", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -598,9 +549,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkBeginCommandBuffer(VkCommandBuffer commandBuffe
 VKAPI_ATTR VkResult VKAPI_CALL vkBindBufferMemory(VkDevice device, VkBuffer buffer, VkDeviceMemory memory, VkDeviceSize memoryOffset) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkBindBufferMemory, __ATOMIC_ACQUIRE);
-    PFN_vkBindBufferMemory fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkBindBufferMemory, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkBindBufferMemory fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkBindBufferMemory, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkBindBufferMemory)port_vk_resolve_device("vkBindBufferMemory", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -614,9 +563,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkBindBufferMemory(VkDevice device, VkBuffer buff
 VKAPI_ATTR VkResult VKAPI_CALL vkBindBufferMemory2(VkDevice device, uint32_t bindInfoCount, const VkBindBufferMemoryInfo* pBindInfos) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkBindBufferMemory2, __ATOMIC_ACQUIRE);
-    PFN_vkBindBufferMemory2 fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkBindBufferMemory2, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkBindBufferMemory2 fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkBindBufferMemory2, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkBindBufferMemory2)port_vk_resolve_device("vkBindBufferMemory2", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -630,9 +577,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkBindBufferMemory2(VkDevice device, uint32_t bin
 VKAPI_ATTR VkResult VKAPI_CALL vkBindBufferMemory2KHR(VkDevice device, uint32_t bindInfoCount, const VkBindBufferMemoryInfo* pBindInfos) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkBindBufferMemory2KHR, __ATOMIC_ACQUIRE);
-    PFN_vkBindBufferMemory2KHR fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkBindBufferMemory2KHR, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkBindBufferMemory2KHR fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkBindBufferMemory2KHR, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkBindBufferMemory2KHR)port_vk_resolve_device("vkBindBufferMemory2KHR", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -646,9 +591,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkBindBufferMemory2KHR(VkDevice device, uint32_t 
 VKAPI_ATTR VkResult VKAPI_CALL vkBindImageMemory(VkDevice device, VkImage image, VkDeviceMemory memory, VkDeviceSize memoryOffset) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkBindImageMemory, __ATOMIC_ACQUIRE);
-    PFN_vkBindImageMemory fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkBindImageMemory, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkBindImageMemory fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkBindImageMemory, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkBindImageMemory)port_vk_resolve_device("vkBindImageMemory", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -662,9 +605,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkBindImageMemory(VkDevice device, VkImage image,
 VKAPI_ATTR VkResult VKAPI_CALL vkBindImageMemory2(VkDevice device, uint32_t bindInfoCount, const VkBindImageMemoryInfo* pBindInfos) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkBindImageMemory2, __ATOMIC_ACQUIRE);
-    PFN_vkBindImageMemory2 fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkBindImageMemory2, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkBindImageMemory2 fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkBindImageMemory2, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkBindImageMemory2)port_vk_resolve_device("vkBindImageMemory2", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -678,9 +619,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkBindImageMemory2(VkDevice device, uint32_t bind
 VKAPI_ATTR VkResult VKAPI_CALL vkBindImageMemory2KHR(VkDevice device, uint32_t bindInfoCount, const VkBindImageMemoryInfo* pBindInfos) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkBindImageMemory2KHR, __ATOMIC_ACQUIRE);
-    PFN_vkBindImageMemory2KHR fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkBindImageMemory2KHR, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkBindImageMemory2KHR fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkBindImageMemory2KHR, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkBindImageMemory2KHR)port_vk_resolve_device("vkBindImageMemory2KHR", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -694,9 +633,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkBindImageMemory2KHR(VkDevice device, uint32_t b
 VKAPI_ATTR void VKAPI_CALL vkCmdBeginQuery(VkCommandBuffer commandBuffer, VkQueryPool queryPool, uint32_t query, VkQueryControlFlags flags) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdBeginQuery, __ATOMIC_ACQUIRE);
-    PFN_vkCmdBeginQuery fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdBeginQuery, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdBeginQuery fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdBeginQuery, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdBeginQuery)port_vk_resolve_device("vkCmdBeginQuery", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -710,9 +647,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdBeginQuery(VkCommandBuffer commandBuffer, VkQuer
 VKAPI_ATTR void VKAPI_CALL vkCmdBeginRendering(VkCommandBuffer commandBuffer, const VkRenderingInfo* pRenderingInfo) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdBeginRendering, __ATOMIC_ACQUIRE);
-    PFN_vkCmdBeginRendering fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdBeginRendering, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdBeginRendering fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdBeginRendering, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdBeginRendering)port_vk_resolve_device("vkCmdBeginRendering", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -726,9 +661,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdBeginRendering(VkCommandBuffer commandBuffer, co
 VKAPI_ATTR void VKAPI_CALL vkCmdBeginRenderingKHR(VkCommandBuffer commandBuffer, const VkRenderingInfo* pRenderingInfo) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdBeginRenderingKHR, __ATOMIC_ACQUIRE);
-    PFN_vkCmdBeginRenderingKHR fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdBeginRenderingKHR, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdBeginRenderingKHR fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdBeginRenderingKHR, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdBeginRenderingKHR)port_vk_resolve_device("vkCmdBeginRenderingKHR", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -742,9 +675,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdBeginRenderingKHR(VkCommandBuffer commandBuffer,
 VKAPI_ATTR void VKAPI_CALL vkCmdBindDescriptorSets(VkCommandBuffer commandBuffer, VkPipelineBindPoint pipelineBindPoint, VkPipelineLayout layout, uint32_t firstSet, uint32_t descriptorSetCount, const VkDescriptorSet* pDescriptorSets, uint32_t dynamicOffsetCount, const uint32_t* pDynamicOffsets) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdBindDescriptorSets, __ATOMIC_ACQUIRE);
-    PFN_vkCmdBindDescriptorSets fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdBindDescriptorSets, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdBindDescriptorSets fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdBindDescriptorSets, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdBindDescriptorSets)port_vk_resolve_device("vkCmdBindDescriptorSets", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -758,9 +689,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdBindDescriptorSets(VkCommandBuffer commandBuffer
 VKAPI_ATTR void VKAPI_CALL vkCmdBindIndexBuffer(VkCommandBuffer commandBuffer, VkBuffer buffer, VkDeviceSize offset, VkIndexType indexType) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdBindIndexBuffer, __ATOMIC_ACQUIRE);
-    PFN_vkCmdBindIndexBuffer fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdBindIndexBuffer, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdBindIndexBuffer fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdBindIndexBuffer, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdBindIndexBuffer)port_vk_resolve_device("vkCmdBindIndexBuffer", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -774,9 +703,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdBindIndexBuffer(VkCommandBuffer commandBuffer, V
 VKAPI_ATTR void VKAPI_CALL vkCmdBindPipeline(VkCommandBuffer commandBuffer, VkPipelineBindPoint pipelineBindPoint, VkPipeline pipeline) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdBindPipeline, __ATOMIC_ACQUIRE);
-    PFN_vkCmdBindPipeline fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdBindPipeline, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdBindPipeline fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdBindPipeline, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdBindPipeline)port_vk_resolve_device("vkCmdBindPipeline", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -790,9 +717,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdBindPipeline(VkCommandBuffer commandBuffer, VkPi
 VKAPI_ATTR void VKAPI_CALL vkCmdBindVertexBuffers(VkCommandBuffer commandBuffer, uint32_t firstBinding, uint32_t bindingCount, const VkBuffer* pBuffers, const VkDeviceSize* pOffsets) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdBindVertexBuffers, __ATOMIC_ACQUIRE);
-    PFN_vkCmdBindVertexBuffers fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdBindVertexBuffers, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdBindVertexBuffers fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdBindVertexBuffers, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdBindVertexBuffers)port_vk_resolve_device("vkCmdBindVertexBuffers", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -806,9 +731,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdBindVertexBuffers(VkCommandBuffer commandBuffer,
 VKAPI_ATTR void VKAPI_CALL vkCmdBindVertexBuffers2(VkCommandBuffer commandBuffer, uint32_t firstBinding, uint32_t bindingCount, const VkBuffer* pBuffers, const VkDeviceSize* pOffsets, const VkDeviceSize* pSizes, const VkDeviceSize* pStrides) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdBindVertexBuffers2, __ATOMIC_ACQUIRE);
-    PFN_vkCmdBindVertexBuffers2 fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdBindVertexBuffers2, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdBindVertexBuffers2 fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdBindVertexBuffers2, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdBindVertexBuffers2)port_vk_resolve_device("vkCmdBindVertexBuffers2", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -822,9 +745,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdBindVertexBuffers2(VkCommandBuffer commandBuffer
 VKAPI_ATTR void VKAPI_CALL vkCmdBlitImage(VkCommandBuffer commandBuffer, VkImage srcImage, VkImageLayout srcImageLayout, VkImage dstImage, VkImageLayout dstImageLayout, uint32_t regionCount, const VkImageBlit* pRegions, VkFilter filter) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdBlitImage, __ATOMIC_ACQUIRE);
-    PFN_vkCmdBlitImage fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdBlitImage, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdBlitImage fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdBlitImage, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdBlitImage)port_vk_resolve_device("vkCmdBlitImage", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -838,9 +759,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdBlitImage(VkCommandBuffer commandBuffer, VkImage
 VKAPI_ATTR void VKAPI_CALL vkCmdClearAttachments(VkCommandBuffer commandBuffer, uint32_t attachmentCount, const VkClearAttachment* pAttachments, uint32_t rectCount, const VkClearRect* pRects) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdClearAttachments, __ATOMIC_ACQUIRE);
-    PFN_vkCmdClearAttachments fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdClearAttachments, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdClearAttachments fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdClearAttachments, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdClearAttachments)port_vk_resolve_device("vkCmdClearAttachments", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -854,9 +773,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdClearAttachments(VkCommandBuffer commandBuffer, 
 VKAPI_ATTR void VKAPI_CALL vkCmdClearColorImage(VkCommandBuffer commandBuffer, VkImage image, VkImageLayout imageLayout, const VkClearColorValue* pColor, uint32_t rangeCount, const VkImageSubresourceRange* pRanges) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdClearColorImage, __ATOMIC_ACQUIRE);
-    PFN_vkCmdClearColorImage fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdClearColorImage, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdClearColorImage fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdClearColorImage, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdClearColorImage)port_vk_resolve_device("vkCmdClearColorImage", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -870,9 +787,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdClearColorImage(VkCommandBuffer commandBuffer, V
 VKAPI_ATTR void VKAPI_CALL vkCmdClearDepthStencilImage(VkCommandBuffer commandBuffer, VkImage image, VkImageLayout imageLayout, const VkClearDepthStencilValue* pDepthStencil, uint32_t rangeCount, const VkImageSubresourceRange* pRanges) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdClearDepthStencilImage, __ATOMIC_ACQUIRE);
-    PFN_vkCmdClearDepthStencilImage fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdClearDepthStencilImage, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdClearDepthStencilImage fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdClearDepthStencilImage, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdClearDepthStencilImage)port_vk_resolve_device("vkCmdClearDepthStencilImage", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -886,9 +801,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdClearDepthStencilImage(VkCommandBuffer commandBu
 VKAPI_ATTR void VKAPI_CALL vkCmdCopyBuffer(VkCommandBuffer commandBuffer, VkBuffer srcBuffer, VkBuffer dstBuffer, uint32_t regionCount, const VkBufferCopy* pRegions) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdCopyBuffer, __ATOMIC_ACQUIRE);
-    PFN_vkCmdCopyBuffer fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdCopyBuffer, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdCopyBuffer fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdCopyBuffer, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdCopyBuffer)port_vk_resolve_device("vkCmdCopyBuffer", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -902,9 +815,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdCopyBuffer(VkCommandBuffer commandBuffer, VkBuff
 VKAPI_ATTR void VKAPI_CALL vkCmdCopyBufferToImage(VkCommandBuffer commandBuffer, VkBuffer srcBuffer, VkImage dstImage, VkImageLayout dstImageLayout, uint32_t regionCount, const VkBufferImageCopy* pRegions) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdCopyBufferToImage, __ATOMIC_ACQUIRE);
-    PFN_vkCmdCopyBufferToImage fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdCopyBufferToImage, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdCopyBufferToImage fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdCopyBufferToImage, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdCopyBufferToImage)port_vk_resolve_device("vkCmdCopyBufferToImage", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -918,9 +829,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdCopyBufferToImage(VkCommandBuffer commandBuffer,
 VKAPI_ATTR void VKAPI_CALL vkCmdCopyImage(VkCommandBuffer commandBuffer, VkImage srcImage, VkImageLayout srcImageLayout, VkImage dstImage, VkImageLayout dstImageLayout, uint32_t regionCount, const VkImageCopy* pRegions) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdCopyImage, __ATOMIC_ACQUIRE);
-    PFN_vkCmdCopyImage fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdCopyImage, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdCopyImage fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdCopyImage, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdCopyImage)port_vk_resolve_device("vkCmdCopyImage", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -934,9 +843,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdCopyImage(VkCommandBuffer commandBuffer, VkImage
 VKAPI_ATTR void VKAPI_CALL vkCmdCopyImageToBuffer(VkCommandBuffer commandBuffer, VkImage srcImage, VkImageLayout srcImageLayout, VkBuffer dstBuffer, uint32_t regionCount, const VkBufferImageCopy* pRegions) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdCopyImageToBuffer, __ATOMIC_ACQUIRE);
-    PFN_vkCmdCopyImageToBuffer fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdCopyImageToBuffer, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdCopyImageToBuffer fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdCopyImageToBuffer, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdCopyImageToBuffer)port_vk_resolve_device("vkCmdCopyImageToBuffer", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -950,9 +857,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdCopyImageToBuffer(VkCommandBuffer commandBuffer,
 VKAPI_ATTR void VKAPI_CALL vkCmdDispatch(VkCommandBuffer commandBuffer, uint32_t groupCountX, uint32_t groupCountY, uint32_t groupCountZ) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdDispatch, __ATOMIC_ACQUIRE);
-    PFN_vkCmdDispatch fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdDispatch, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdDispatch fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdDispatch, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdDispatch)port_vk_resolve_device("vkCmdDispatch", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -966,9 +871,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdDispatch(VkCommandBuffer commandBuffer, uint32_t
 VKAPI_ATTR void VKAPI_CALL vkCmdDispatchIndirect(VkCommandBuffer commandBuffer, VkBuffer buffer, VkDeviceSize offset) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdDispatchIndirect, __ATOMIC_ACQUIRE);
-    PFN_vkCmdDispatchIndirect fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdDispatchIndirect, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdDispatchIndirect fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdDispatchIndirect, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdDispatchIndirect)port_vk_resolve_device("vkCmdDispatchIndirect", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -982,9 +885,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdDispatchIndirect(VkCommandBuffer commandBuffer, 
 VKAPI_ATTR void VKAPI_CALL vkCmdDraw(VkCommandBuffer commandBuffer, uint32_t vertexCount, uint32_t instanceCount, uint32_t firstVertex, uint32_t firstInstance) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdDraw, __ATOMIC_ACQUIRE);
-    PFN_vkCmdDraw fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdDraw, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdDraw fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdDraw, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdDraw)port_vk_resolve_device("vkCmdDraw", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -998,9 +899,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdDraw(VkCommandBuffer commandBuffer, uint32_t ver
 VKAPI_ATTR void VKAPI_CALL vkCmdDrawIndexed(VkCommandBuffer commandBuffer, uint32_t indexCount, uint32_t instanceCount, uint32_t firstIndex, int32_t vertexOffset, uint32_t firstInstance) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdDrawIndexed, __ATOMIC_ACQUIRE);
-    PFN_vkCmdDrawIndexed fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdDrawIndexed, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdDrawIndexed fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdDrawIndexed, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdDrawIndexed)port_vk_resolve_device("vkCmdDrawIndexed", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1014,9 +913,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdDrawIndexed(VkCommandBuffer commandBuffer, uint3
 VKAPI_ATTR void VKAPI_CALL vkCmdDrawIndexedIndirect(VkCommandBuffer commandBuffer, VkBuffer buffer, VkDeviceSize offset, uint32_t drawCount, uint32_t stride) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdDrawIndexedIndirect, __ATOMIC_ACQUIRE);
-    PFN_vkCmdDrawIndexedIndirect fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdDrawIndexedIndirect, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdDrawIndexedIndirect fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdDrawIndexedIndirect, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdDrawIndexedIndirect)port_vk_resolve_device("vkCmdDrawIndexedIndirect", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1027,12 +924,24 @@ VKAPI_ATTR void VKAPI_CALL vkCmdDrawIndexedIndirect(VkCommandBuffer commandBuffe
     if (fn) { fn(commandBuffer, buffer, offset, drawCount, stride); }
 }
 
+VKAPI_ATTR void VKAPI_CALL vkCmdDrawIndirect(VkCommandBuffer commandBuffer, VkBuffer buffer, VkDeviceSize offset, uint32_t drawCount, uint32_t stride) {
+    uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
+    uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdDrawIndirect, __ATOMIC_ACQUIRE);
+    PFN_vkCmdDrawIndirect fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdDrawIndirect, __ATOMIC_ACQUIRE) : NULL;
+    if (__builtin_expect(!fn, 0)) {
+        fn = (PFN_vkCmdDrawIndirect)port_vk_resolve_device("vkCmdDrawIndirect", VK_NULL_HANDLE);
+        if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
+            __atomic_store_n(&s_pfn_vkCmdDrawIndirect, fn, __ATOMIC_RELEASE);
+            __atomic_store_n(&s_gen_vkCmdDrawIndirect, cur_gen, __ATOMIC_RELEASE);
+        }
+    }
+    if (fn) { fn(commandBuffer, buffer, offset, drawCount, stride); }
+}
+
 VKAPI_ATTR void VKAPI_CALL vkCmdEndQuery(VkCommandBuffer commandBuffer, VkQueryPool queryPool, uint32_t query) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdEndQuery, __ATOMIC_ACQUIRE);
-    PFN_vkCmdEndQuery fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdEndQuery, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdEndQuery fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdEndQuery, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdEndQuery)port_vk_resolve_device("vkCmdEndQuery", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1046,9 +955,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdEndQuery(VkCommandBuffer commandBuffer, VkQueryP
 VKAPI_ATTR void VKAPI_CALL vkCmdEndRendering(VkCommandBuffer commandBuffer) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdEndRendering, __ATOMIC_ACQUIRE);
-    PFN_vkCmdEndRendering fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdEndRendering, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdEndRendering fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdEndRendering, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdEndRendering)port_vk_resolve_device("vkCmdEndRendering", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1062,9 +969,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdEndRendering(VkCommandBuffer commandBuffer) {
 VKAPI_ATTR void VKAPI_CALL vkCmdEndRenderingKHR(VkCommandBuffer commandBuffer) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdEndRenderingKHR, __ATOMIC_ACQUIRE);
-    PFN_vkCmdEndRenderingKHR fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdEndRenderingKHR, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdEndRenderingKHR fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdEndRenderingKHR, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdEndRenderingKHR)port_vk_resolve_device("vkCmdEndRenderingKHR", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1075,28 +980,10 @@ VKAPI_ATTR void VKAPI_CALL vkCmdEndRenderingKHR(VkCommandBuffer commandBuffer) {
     if (fn) { fn(commandBuffer); }
 }
 
-VKAPI_ATTR void VKAPI_CALL vkCmdExecuteCommands(VkCommandBuffer commandBuffer, uint32_t commandBufferCount, const VkCommandBuffer* pCommandBuffers) {
-    uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
-    uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdExecuteCommands, __ATOMIC_ACQUIRE);
-    PFN_vkCmdExecuteCommands fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdExecuteCommands, __ATOMIC_ACQUIRE)
-                        : NULL;
-    if (__builtin_expect(!fn, 0)) {
-        fn = (PFN_vkCmdExecuteCommands)port_vk_resolve_device("vkCmdExecuteCommands", VK_NULL_HANDLE);
-        if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
-            __atomic_store_n(&s_pfn_vkCmdExecuteCommands, fn, __ATOMIC_RELEASE);
-            __atomic_store_n(&s_gen_vkCmdExecuteCommands, cur_gen, __ATOMIC_RELEASE);
-        }
-    }
-    if (fn) { fn(commandBuffer, commandBufferCount, pCommandBuffers); }
-}
-
 VKAPI_ATTR void VKAPI_CALL vkCmdFillBuffer(VkCommandBuffer commandBuffer, VkBuffer dstBuffer, VkDeviceSize dstOffset, VkDeviceSize size, uint32_t data) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdFillBuffer, __ATOMIC_ACQUIRE);
-    PFN_vkCmdFillBuffer fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdFillBuffer, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdFillBuffer fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdFillBuffer, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdFillBuffer)port_vk_resolve_device("vkCmdFillBuffer", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1110,9 +997,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdFillBuffer(VkCommandBuffer commandBuffer, VkBuff
 VKAPI_ATTR void VKAPI_CALL vkCmdPipelineBarrier(VkCommandBuffer commandBuffer, VkPipelineStageFlags srcStageMask, VkPipelineStageFlags dstStageMask, VkDependencyFlags dependencyFlags, uint32_t memoryBarrierCount, const VkMemoryBarrier* pMemoryBarriers, uint32_t bufferMemoryBarrierCount, const VkBufferMemoryBarrier* pBufferMemoryBarriers, uint32_t imageMemoryBarrierCount, const VkImageMemoryBarrier* pImageMemoryBarriers) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdPipelineBarrier, __ATOMIC_ACQUIRE);
-    PFN_vkCmdPipelineBarrier fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdPipelineBarrier, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdPipelineBarrier fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdPipelineBarrier, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdPipelineBarrier)port_vk_resolve_device("vkCmdPipelineBarrier", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1126,9 +1011,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdPipelineBarrier(VkCommandBuffer commandBuffer, V
 VKAPI_ATTR void VKAPI_CALL vkCmdPipelineBarrier2(VkCommandBuffer commandBuffer, const VkDependencyInfo* pDependencyInfo) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdPipelineBarrier2, __ATOMIC_ACQUIRE);
-    PFN_vkCmdPipelineBarrier2 fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdPipelineBarrier2, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdPipelineBarrier2 fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdPipelineBarrier2, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdPipelineBarrier2)port_vk_resolve_device("vkCmdPipelineBarrier2", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1142,9 +1025,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdPipelineBarrier2(VkCommandBuffer commandBuffer, 
 VKAPI_ATTR void VKAPI_CALL vkCmdPushConstants(VkCommandBuffer commandBuffer, VkPipelineLayout layout, VkShaderStageFlags stageFlags, uint32_t offset, uint32_t size, const void* pValues) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdPushConstants, __ATOMIC_ACQUIRE);
-    PFN_vkCmdPushConstants fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdPushConstants, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdPushConstants fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdPushConstants, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdPushConstants)port_vk_resolve_device("vkCmdPushConstants", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1158,9 +1039,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdPushConstants(VkCommandBuffer commandBuffer, VkP
 VKAPI_ATTR void VKAPI_CALL vkCmdPushDescriptorSetKHR(VkCommandBuffer commandBuffer, VkPipelineBindPoint pipelineBindPoint, VkPipelineLayout layout, uint32_t set, uint32_t descriptorWriteCount, const VkWriteDescriptorSet* pDescriptorWrites) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdPushDescriptorSetKHR, __ATOMIC_ACQUIRE);
-    PFN_vkCmdPushDescriptorSetKHR fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdPushDescriptorSetKHR, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdPushDescriptorSetKHR fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdPushDescriptorSetKHR, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdPushDescriptorSetKHR)port_vk_resolve_device("vkCmdPushDescriptorSetKHR", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1174,9 +1053,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdPushDescriptorSetKHR(VkCommandBuffer commandBuff
 VKAPI_ATTR void VKAPI_CALL vkCmdPushDescriptorSetWithTemplateKHR(VkCommandBuffer commandBuffer, VkDescriptorUpdateTemplate descriptorUpdateTemplate, VkPipelineLayout layout, uint32_t set, const void* pData) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdPushDescriptorSetWithTemplateKHR, __ATOMIC_ACQUIRE);
-    PFN_vkCmdPushDescriptorSetWithTemplateKHR fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdPushDescriptorSetWithTemplateKHR, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdPushDescriptorSetWithTemplateKHR fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdPushDescriptorSetWithTemplateKHR, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdPushDescriptorSetWithTemplateKHR)port_vk_resolve_device("vkCmdPushDescriptorSetWithTemplateKHR", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1190,9 +1067,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdPushDescriptorSetWithTemplateKHR(VkCommandBuffer
 VKAPI_ATTR void VKAPI_CALL vkCmdResetQueryPool(VkCommandBuffer commandBuffer, VkQueryPool queryPool, uint32_t firstQuery, uint32_t queryCount) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdResetQueryPool, __ATOMIC_ACQUIRE);
-    PFN_vkCmdResetQueryPool fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdResetQueryPool, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdResetQueryPool fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdResetQueryPool, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdResetQueryPool)port_vk_resolve_device("vkCmdResetQueryPool", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1206,9 +1081,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdResetQueryPool(VkCommandBuffer commandBuffer, Vk
 VKAPI_ATTR void VKAPI_CALL vkCmdResolveImage(VkCommandBuffer commandBuffer, VkImage srcImage, VkImageLayout srcImageLayout, VkImage dstImage, VkImageLayout dstImageLayout, uint32_t regionCount, const VkImageResolve* pRegions) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdResolveImage, __ATOMIC_ACQUIRE);
-    PFN_vkCmdResolveImage fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdResolveImage, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdResolveImage fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdResolveImage, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdResolveImage)port_vk_resolve_device("vkCmdResolveImage", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1222,9 +1095,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdResolveImage(VkCommandBuffer commandBuffer, VkIm
 VKAPI_ATTR void VKAPI_CALL vkCmdSetAlphaToCoverageEnableEXT(VkCommandBuffer commandBuffer, VkBool32 alphaToCoverageEnable) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdSetAlphaToCoverageEnableEXT, __ATOMIC_ACQUIRE);
-    PFN_vkCmdSetAlphaToCoverageEnableEXT fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdSetAlphaToCoverageEnableEXT, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdSetAlphaToCoverageEnableEXT fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdSetAlphaToCoverageEnableEXT, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdSetAlphaToCoverageEnableEXT)port_vk_resolve_device("vkCmdSetAlphaToCoverageEnableEXT", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1238,9 +1109,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdSetAlphaToCoverageEnableEXT(VkCommandBuffer comm
 VKAPI_ATTR void VKAPI_CALL vkCmdSetBlendConstants(VkCommandBuffer commandBuffer, const float blendConstants[4]) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdSetBlendConstants, __ATOMIC_ACQUIRE);
-    PFN_vkCmdSetBlendConstants fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdSetBlendConstants, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdSetBlendConstants fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdSetBlendConstants, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdSetBlendConstants)port_vk_resolve_device("vkCmdSetBlendConstants", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1251,28 +1120,10 @@ VKAPI_ATTR void VKAPI_CALL vkCmdSetBlendConstants(VkCommandBuffer commandBuffer,
     if (fn) { fn(commandBuffer, blendConstants); }
 }
 
-VKAPI_ATTR void VKAPI_CALL vkCmdSetCheckpointNV(VkCommandBuffer commandBuffer, const void* pCheckpointMarker) {
-    uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
-    uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdSetCheckpointNV, __ATOMIC_ACQUIRE);
-    PFN_vkCmdSetCheckpointNV fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdSetCheckpointNV, __ATOMIC_ACQUIRE)
-                        : NULL;
-    if (__builtin_expect(!fn, 0)) {
-        fn = (PFN_vkCmdSetCheckpointNV)port_vk_resolve_device("vkCmdSetCheckpointNV", VK_NULL_HANDLE);
-        if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
-            __atomic_store_n(&s_pfn_vkCmdSetCheckpointNV, fn, __ATOMIC_RELEASE);
-            __atomic_store_n(&s_gen_vkCmdSetCheckpointNV, cur_gen, __ATOMIC_RELEASE);
-        }
-    }
-    if (fn) { fn(commandBuffer, pCheckpointMarker); }
-}
-
 VKAPI_ATTR void VKAPI_CALL vkCmdSetColorBlendEnableEXT(VkCommandBuffer commandBuffer, uint32_t firstAttachment, uint32_t attachmentCount, const VkBool32* pColorBlendEnables) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdSetColorBlendEnableEXT, __ATOMIC_ACQUIRE);
-    PFN_vkCmdSetColorBlendEnableEXT fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdSetColorBlendEnableEXT, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdSetColorBlendEnableEXT fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdSetColorBlendEnableEXT, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdSetColorBlendEnableEXT)port_vk_resolve_device("vkCmdSetColorBlendEnableEXT", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1286,9 +1137,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdSetColorBlendEnableEXT(VkCommandBuffer commandBu
 VKAPI_ATTR void VKAPI_CALL vkCmdSetColorBlendEquationEXT(VkCommandBuffer commandBuffer, uint32_t firstAttachment, uint32_t attachmentCount, const VkColorBlendEquationEXT* pColorBlendEquations) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdSetColorBlendEquationEXT, __ATOMIC_ACQUIRE);
-    PFN_vkCmdSetColorBlendEquationEXT fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdSetColorBlendEquationEXT, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdSetColorBlendEquationEXT fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdSetColorBlendEquationEXT, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdSetColorBlendEquationEXT)port_vk_resolve_device("vkCmdSetColorBlendEquationEXT", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1302,9 +1151,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdSetColorBlendEquationEXT(VkCommandBuffer command
 VKAPI_ATTR void VKAPI_CALL vkCmdSetColorWriteMaskEXT(VkCommandBuffer commandBuffer, uint32_t firstAttachment, uint32_t attachmentCount, const VkColorComponentFlags* pColorWriteMasks) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdSetColorWriteMaskEXT, __ATOMIC_ACQUIRE);
-    PFN_vkCmdSetColorWriteMaskEXT fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdSetColorWriteMaskEXT, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdSetColorWriteMaskEXT fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdSetColorWriteMaskEXT, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdSetColorWriteMaskEXT)port_vk_resolve_device("vkCmdSetColorWriteMaskEXT", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1318,9 +1165,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdSetColorWriteMaskEXT(VkCommandBuffer commandBuff
 VKAPI_ATTR void VKAPI_CALL vkCmdSetCullMode(VkCommandBuffer commandBuffer, VkCullModeFlags cullMode) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdSetCullMode, __ATOMIC_ACQUIRE);
-    PFN_vkCmdSetCullMode fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdSetCullMode, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdSetCullMode fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdSetCullMode, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdSetCullMode)port_vk_resolve_device("vkCmdSetCullMode", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1334,9 +1179,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdSetCullMode(VkCommandBuffer commandBuffer, VkCul
 VKAPI_ATTR void VKAPI_CALL vkCmdSetDepthBias(VkCommandBuffer commandBuffer, float depthBiasConstantFactor, float depthBiasClamp, float depthBiasSlopeFactor) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdSetDepthBias, __ATOMIC_ACQUIRE);
-    PFN_vkCmdSetDepthBias fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdSetDepthBias, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdSetDepthBias fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdSetDepthBias, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdSetDepthBias)port_vk_resolve_device("vkCmdSetDepthBias", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1350,9 +1193,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdSetDepthBias(VkCommandBuffer commandBuffer, floa
 VKAPI_ATTR void VKAPI_CALL vkCmdSetDepthBiasEnable(VkCommandBuffer commandBuffer, VkBool32 depthBiasEnable) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdSetDepthBiasEnable, __ATOMIC_ACQUIRE);
-    PFN_vkCmdSetDepthBiasEnable fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdSetDepthBiasEnable, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdSetDepthBiasEnable fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdSetDepthBiasEnable, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdSetDepthBiasEnable)port_vk_resolve_device("vkCmdSetDepthBiasEnable", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1366,9 +1207,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdSetDepthBiasEnable(VkCommandBuffer commandBuffer
 VKAPI_ATTR void VKAPI_CALL vkCmdSetDepthClampEnableEXT(VkCommandBuffer commandBuffer, VkBool32 depthClampEnable) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdSetDepthClampEnableEXT, __ATOMIC_ACQUIRE);
-    PFN_vkCmdSetDepthClampEnableEXT fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdSetDepthClampEnableEXT, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdSetDepthClampEnableEXT fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdSetDepthClampEnableEXT, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdSetDepthClampEnableEXT)port_vk_resolve_device("vkCmdSetDepthClampEnableEXT", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1382,9 +1221,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdSetDepthClampEnableEXT(VkCommandBuffer commandBu
 VKAPI_ATTR void VKAPI_CALL vkCmdSetDepthCompareOp(VkCommandBuffer commandBuffer, VkCompareOp depthCompareOp) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdSetDepthCompareOp, __ATOMIC_ACQUIRE);
-    PFN_vkCmdSetDepthCompareOp fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdSetDepthCompareOp, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdSetDepthCompareOp fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdSetDepthCompareOp, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdSetDepthCompareOp)port_vk_resolve_device("vkCmdSetDepthCompareOp", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1398,9 +1235,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdSetDepthCompareOp(VkCommandBuffer commandBuffer,
 VKAPI_ATTR void VKAPI_CALL vkCmdSetDepthTestEnable(VkCommandBuffer commandBuffer, VkBool32 depthTestEnable) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdSetDepthTestEnable, __ATOMIC_ACQUIRE);
-    PFN_vkCmdSetDepthTestEnable fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdSetDepthTestEnable, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdSetDepthTestEnable fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdSetDepthTestEnable, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdSetDepthTestEnable)port_vk_resolve_device("vkCmdSetDepthTestEnable", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1414,9 +1249,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdSetDepthTestEnable(VkCommandBuffer commandBuffer
 VKAPI_ATTR void VKAPI_CALL vkCmdSetDepthWriteEnable(VkCommandBuffer commandBuffer, VkBool32 depthWriteEnable) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdSetDepthWriteEnable, __ATOMIC_ACQUIRE);
-    PFN_vkCmdSetDepthWriteEnable fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdSetDepthWriteEnable, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdSetDepthWriteEnable fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdSetDepthWriteEnable, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdSetDepthWriteEnable)port_vk_resolve_device("vkCmdSetDepthWriteEnable", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1430,9 +1263,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdSetDepthWriteEnable(VkCommandBuffer commandBuffe
 VKAPI_ATTR void VKAPI_CALL vkCmdSetFrontFace(VkCommandBuffer commandBuffer, VkFrontFace frontFace) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdSetFrontFace, __ATOMIC_ACQUIRE);
-    PFN_vkCmdSetFrontFace fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdSetFrontFace, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdSetFrontFace fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdSetFrontFace, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdSetFrontFace)port_vk_resolve_device("vkCmdSetFrontFace", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1446,9 +1277,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdSetFrontFace(VkCommandBuffer commandBuffer, VkFr
 VKAPI_ATTR void VKAPI_CALL vkCmdSetPolygonModeEXT(VkCommandBuffer commandBuffer, VkPolygonMode polygonMode) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdSetPolygonModeEXT, __ATOMIC_ACQUIRE);
-    PFN_vkCmdSetPolygonModeEXT fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdSetPolygonModeEXT, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdSetPolygonModeEXT fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdSetPolygonModeEXT, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdSetPolygonModeEXT)port_vk_resolve_device("vkCmdSetPolygonModeEXT", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1462,9 +1291,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdSetPolygonModeEXT(VkCommandBuffer commandBuffer,
 VKAPI_ATTR void VKAPI_CALL vkCmdSetPrimitiveRestartEnable(VkCommandBuffer commandBuffer, VkBool32 primitiveRestartEnable) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdSetPrimitiveRestartEnable, __ATOMIC_ACQUIRE);
-    PFN_vkCmdSetPrimitiveRestartEnable fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdSetPrimitiveRestartEnable, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdSetPrimitiveRestartEnable fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdSetPrimitiveRestartEnable, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdSetPrimitiveRestartEnable)port_vk_resolve_device("vkCmdSetPrimitiveRestartEnable", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1478,9 +1305,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdSetPrimitiveRestartEnable(VkCommandBuffer comman
 VKAPI_ATTR void VKAPI_CALL vkCmdSetPrimitiveTopology(VkCommandBuffer commandBuffer, VkPrimitiveTopology primitiveTopology) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdSetPrimitiveTopology, __ATOMIC_ACQUIRE);
-    PFN_vkCmdSetPrimitiveTopology fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdSetPrimitiveTopology, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdSetPrimitiveTopology fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdSetPrimitiveTopology, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdSetPrimitiveTopology)port_vk_resolve_device("vkCmdSetPrimitiveTopology", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1494,9 +1319,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdSetPrimitiveTopology(VkCommandBuffer commandBuff
 VKAPI_ATTR void VKAPI_CALL vkCmdSetRasterizerDiscardEnable(VkCommandBuffer commandBuffer, VkBool32 rasterizerDiscardEnable) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdSetRasterizerDiscardEnable, __ATOMIC_ACQUIRE);
-    PFN_vkCmdSetRasterizerDiscardEnable fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdSetRasterizerDiscardEnable, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdSetRasterizerDiscardEnable fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdSetRasterizerDiscardEnable, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdSetRasterizerDiscardEnable)port_vk_resolve_device("vkCmdSetRasterizerDiscardEnable", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1510,9 +1333,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdSetRasterizerDiscardEnable(VkCommandBuffer comma
 VKAPI_ATTR void VKAPI_CALL vkCmdSetScissor(VkCommandBuffer commandBuffer, uint32_t firstScissor, uint32_t scissorCount, const VkRect2D* pScissors) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdSetScissor, __ATOMIC_ACQUIRE);
-    PFN_vkCmdSetScissor fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdSetScissor, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdSetScissor fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdSetScissor, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdSetScissor)port_vk_resolve_device("vkCmdSetScissor", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1526,9 +1347,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdSetScissor(VkCommandBuffer commandBuffer, uint32
 VKAPI_ATTR void VKAPI_CALL vkCmdSetScissorWithCount(VkCommandBuffer commandBuffer, uint32_t scissorCount, const VkRect2D* pScissors) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdSetScissorWithCount, __ATOMIC_ACQUIRE);
-    PFN_vkCmdSetScissorWithCount fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdSetScissorWithCount, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdSetScissorWithCount fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdSetScissorWithCount, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdSetScissorWithCount)port_vk_resolve_device("vkCmdSetScissorWithCount", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1542,9 +1361,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdSetScissorWithCount(VkCommandBuffer commandBuffe
 VKAPI_ATTR void VKAPI_CALL vkCmdSetStencilCompareMask(VkCommandBuffer commandBuffer, VkStencilFaceFlags faceMask, uint32_t compareMask) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdSetStencilCompareMask, __ATOMIC_ACQUIRE);
-    PFN_vkCmdSetStencilCompareMask fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdSetStencilCompareMask, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdSetStencilCompareMask fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdSetStencilCompareMask, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdSetStencilCompareMask)port_vk_resolve_device("vkCmdSetStencilCompareMask", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1558,9 +1375,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdSetStencilCompareMask(VkCommandBuffer commandBuf
 VKAPI_ATTR void VKAPI_CALL vkCmdSetStencilOp(VkCommandBuffer commandBuffer, VkStencilFaceFlags faceMask, VkStencilOp failOp, VkStencilOp passOp, VkStencilOp depthFailOp, VkCompareOp compareOp) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdSetStencilOp, __ATOMIC_ACQUIRE);
-    PFN_vkCmdSetStencilOp fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdSetStencilOp, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdSetStencilOp fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdSetStencilOp, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdSetStencilOp)port_vk_resolve_device("vkCmdSetStencilOp", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1574,9 +1389,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdSetStencilOp(VkCommandBuffer commandBuffer, VkSt
 VKAPI_ATTR void VKAPI_CALL vkCmdSetStencilReference(VkCommandBuffer commandBuffer, VkStencilFaceFlags faceMask, uint32_t reference) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdSetStencilReference, __ATOMIC_ACQUIRE);
-    PFN_vkCmdSetStencilReference fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdSetStencilReference, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdSetStencilReference fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdSetStencilReference, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdSetStencilReference)port_vk_resolve_device("vkCmdSetStencilReference", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1590,9 +1403,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdSetStencilReference(VkCommandBuffer commandBuffe
 VKAPI_ATTR void VKAPI_CALL vkCmdSetStencilTestEnable(VkCommandBuffer commandBuffer, VkBool32 stencilTestEnable) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdSetStencilTestEnable, __ATOMIC_ACQUIRE);
-    PFN_vkCmdSetStencilTestEnable fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdSetStencilTestEnable, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdSetStencilTestEnable fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdSetStencilTestEnable, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdSetStencilTestEnable)port_vk_resolve_device("vkCmdSetStencilTestEnable", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1606,9 +1417,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdSetStencilTestEnable(VkCommandBuffer commandBuff
 VKAPI_ATTR void VKAPI_CALL vkCmdSetStencilWriteMask(VkCommandBuffer commandBuffer, VkStencilFaceFlags faceMask, uint32_t writeMask) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdSetStencilWriteMask, __ATOMIC_ACQUIRE);
-    PFN_vkCmdSetStencilWriteMask fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdSetStencilWriteMask, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdSetStencilWriteMask fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdSetStencilWriteMask, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdSetStencilWriteMask)port_vk_resolve_device("vkCmdSetStencilWriteMask", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1622,9 +1431,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdSetStencilWriteMask(VkCommandBuffer commandBuffe
 VKAPI_ATTR void VKAPI_CALL vkCmdSetVertexInputEXT(VkCommandBuffer commandBuffer, uint32_t vertexBindingDescriptionCount, const VkVertexInputBindingDescription2EXT* pVertexBindingDescriptions, uint32_t vertexAttributeDescriptionCount, const VkVertexInputAttributeDescription2EXT* pVertexAttributeDescriptions) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdSetVertexInputEXT, __ATOMIC_ACQUIRE);
-    PFN_vkCmdSetVertexInputEXT fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdSetVertexInputEXT, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdSetVertexInputEXT fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdSetVertexInputEXT, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdSetVertexInputEXT)port_vk_resolve_device("vkCmdSetVertexInputEXT", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1638,9 +1445,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdSetVertexInputEXT(VkCommandBuffer commandBuffer,
 VKAPI_ATTR void VKAPI_CALL vkCmdSetViewport(VkCommandBuffer commandBuffer, uint32_t firstViewport, uint32_t viewportCount, const VkViewport* pViewports) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdSetViewport, __ATOMIC_ACQUIRE);
-    PFN_vkCmdSetViewport fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdSetViewport, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdSetViewport fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdSetViewport, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdSetViewport)port_vk_resolve_device("vkCmdSetViewport", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1654,9 +1459,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdSetViewport(VkCommandBuffer commandBuffer, uint3
 VKAPI_ATTR void VKAPI_CALL vkCmdSetViewportWithCount(VkCommandBuffer commandBuffer, uint32_t viewportCount, const VkViewport* pViewports) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdSetViewportWithCount, __ATOMIC_ACQUIRE);
-    PFN_vkCmdSetViewportWithCount fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdSetViewportWithCount, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdSetViewportWithCount fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdSetViewportWithCount, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdSetViewportWithCount)port_vk_resolve_device("vkCmdSetViewportWithCount", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1667,12 +1470,24 @@ VKAPI_ATTR void VKAPI_CALL vkCmdSetViewportWithCount(VkCommandBuffer commandBuff
     if (fn) { fn(commandBuffer, viewportCount, pViewports); }
 }
 
+VKAPI_ATTR void VKAPI_CALL vkCmdUpdateBuffer(VkCommandBuffer commandBuffer, VkBuffer dstBuffer, VkDeviceSize dstOffset, VkDeviceSize dataSize, const void* pData) {
+    uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
+    uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdUpdateBuffer, __ATOMIC_ACQUIRE);
+    PFN_vkCmdUpdateBuffer fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdUpdateBuffer, __ATOMIC_ACQUIRE) : NULL;
+    if (__builtin_expect(!fn, 0)) {
+        fn = (PFN_vkCmdUpdateBuffer)port_vk_resolve_device("vkCmdUpdateBuffer", VK_NULL_HANDLE);
+        if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
+            __atomic_store_n(&s_pfn_vkCmdUpdateBuffer, fn, __ATOMIC_RELEASE);
+            __atomic_store_n(&s_gen_vkCmdUpdateBuffer, cur_gen, __ATOMIC_RELEASE);
+        }
+    }
+    if (fn) { fn(commandBuffer, dstBuffer, dstOffset, dataSize, pData); }
+}
+
 VKAPI_ATTR void VKAPI_CALL vkCmdWriteBufferMarkerAMD(VkCommandBuffer commandBuffer, VkPipelineStageFlagBits pipelineStage, VkBuffer dstBuffer, VkDeviceSize dstOffset, uint32_t marker) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdWriteBufferMarkerAMD, __ATOMIC_ACQUIRE);
-    PFN_vkCmdWriteBufferMarkerAMD fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdWriteBufferMarkerAMD, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdWriteBufferMarkerAMD fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdWriteBufferMarkerAMD, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdWriteBufferMarkerAMD)port_vk_resolve_device("vkCmdWriteBufferMarkerAMD", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1686,9 +1501,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdWriteBufferMarkerAMD(VkCommandBuffer commandBuff
 VKAPI_ATTR void VKAPI_CALL vkCmdWriteTimestamp(VkCommandBuffer commandBuffer, VkPipelineStageFlagBits pipelineStage, VkQueryPool queryPool, uint32_t query) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdWriteTimestamp, __ATOMIC_ACQUIRE);
-    PFN_vkCmdWriteTimestamp fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdWriteTimestamp, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdWriteTimestamp fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdWriteTimestamp, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdWriteTimestamp)port_vk_resolve_device("vkCmdWriteTimestamp", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1702,9 +1515,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdWriteTimestamp(VkCommandBuffer commandBuffer, Vk
 VKAPI_ATTR void VKAPI_CALL vkCmdWriteTimestamp2(VkCommandBuffer commandBuffer, VkPipelineStageFlags2 stage, VkQueryPool queryPool, uint32_t query) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCmdWriteTimestamp2, __ATOMIC_ACQUIRE);
-    PFN_vkCmdWriteTimestamp2 fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCmdWriteTimestamp2, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCmdWriteTimestamp2 fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCmdWriteTimestamp2, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCmdWriteTimestamp2)port_vk_resolve_device("vkCmdWriteTimestamp2", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1718,9 +1529,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdWriteTimestamp2(VkCommandBuffer commandBuffer, V
 VKAPI_ATTR VkResult VKAPI_CALL vkCreateBuffer(VkDevice device, const VkBufferCreateInfo* pCreateInfo, const VkAllocationCallbacks* pAllocator, VkBuffer* pBuffer) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCreateBuffer, __ATOMIC_ACQUIRE);
-    PFN_vkCreateBuffer fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCreateBuffer, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCreateBuffer fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCreateBuffer, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCreateBuffer)port_vk_resolve_device("vkCreateBuffer", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1734,9 +1543,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateBuffer(VkDevice device, const VkBufferCre
 VKAPI_ATTR VkResult VKAPI_CALL vkCreateBufferView(VkDevice device, const VkBufferViewCreateInfo* pCreateInfo, const VkAllocationCallbacks* pAllocator, VkBufferView* pView) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCreateBufferView, __ATOMIC_ACQUIRE);
-    PFN_vkCreateBufferView fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCreateBufferView, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCreateBufferView fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCreateBufferView, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCreateBufferView)port_vk_resolve_device("vkCreateBufferView", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1750,9 +1557,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateBufferView(VkDevice device, const VkBuffe
 VKAPI_ATTR VkResult VKAPI_CALL vkCreateCommandPool(VkDevice device, const VkCommandPoolCreateInfo* pCreateInfo, const VkAllocationCallbacks* pAllocator, VkCommandPool* pCommandPool) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCreateCommandPool, __ATOMIC_ACQUIRE);
-    PFN_vkCreateCommandPool fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCreateCommandPool, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCreateCommandPool fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCreateCommandPool, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCreateCommandPool)port_vk_resolve_device("vkCreateCommandPool", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1766,9 +1571,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateCommandPool(VkDevice device, const VkComm
 VKAPI_ATTR VkResult VKAPI_CALL vkCreateComputePipelines(VkDevice device, VkPipelineCache pipelineCache, uint32_t createInfoCount, const VkComputePipelineCreateInfo* pCreateInfos, const VkAllocationCallbacks* pAllocator, VkPipeline* pPipelines) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCreateComputePipelines, __ATOMIC_ACQUIRE);
-    PFN_vkCreateComputePipelines fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCreateComputePipelines, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCreateComputePipelines fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCreateComputePipelines, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCreateComputePipelines)port_vk_resolve_device("vkCreateComputePipelines", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1782,9 +1585,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateComputePipelines(VkDevice device, VkPipel
 VKAPI_ATTR VkResult VKAPI_CALL vkCreateDebugUtilsMessengerEXT(VkInstance instance, const VkDebugUtilsMessengerCreateInfoEXT* pCreateInfo, const VkAllocationCallbacks* pAllocator, VkDebugUtilsMessengerEXT* pMessenger) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCreateDebugUtilsMessengerEXT, __ATOMIC_ACQUIRE);
-    PFN_vkCreateDebugUtilsMessengerEXT fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCreateDebugUtilsMessengerEXT, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCreateDebugUtilsMessengerEXT fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCreateDebugUtilsMessengerEXT, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCreateDebugUtilsMessengerEXT)port_vk_resolve_instance("vkCreateDebugUtilsMessengerEXT", instance);
         if (fn && __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1798,9 +1599,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateDebugUtilsMessengerEXT(VkInstance instanc
 VKAPI_ATTR VkResult VKAPI_CALL vkCreateDescriptorPool(VkDevice device, const VkDescriptorPoolCreateInfo* pCreateInfo, const VkAllocationCallbacks* pAllocator, VkDescriptorPool* pDescriptorPool) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCreateDescriptorPool, __ATOMIC_ACQUIRE);
-    PFN_vkCreateDescriptorPool fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCreateDescriptorPool, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCreateDescriptorPool fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCreateDescriptorPool, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCreateDescriptorPool)port_vk_resolve_device("vkCreateDescriptorPool", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1814,9 +1613,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateDescriptorPool(VkDevice device, const VkD
 VKAPI_ATTR VkResult VKAPI_CALL vkCreateDescriptorSetLayout(VkDevice device, const VkDescriptorSetLayoutCreateInfo* pCreateInfo, const VkAllocationCallbacks* pAllocator, VkDescriptorSetLayout* pSetLayout) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCreateDescriptorSetLayout, __ATOMIC_ACQUIRE);
-    PFN_vkCreateDescriptorSetLayout fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCreateDescriptorSetLayout, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCreateDescriptorSetLayout fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCreateDescriptorSetLayout, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCreateDescriptorSetLayout)port_vk_resolve_device("vkCreateDescriptorSetLayout", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1830,9 +1627,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateDescriptorSetLayout(VkDevice device, cons
 VKAPI_ATTR VkResult VKAPI_CALL vkCreateDescriptorUpdateTemplate(VkDevice device, const VkDescriptorUpdateTemplateCreateInfo* pCreateInfo, const VkAllocationCallbacks* pAllocator, VkDescriptorUpdateTemplate* pDescriptorUpdateTemplate) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCreateDescriptorUpdateTemplate, __ATOMIC_ACQUIRE);
-    PFN_vkCreateDescriptorUpdateTemplate fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCreateDescriptorUpdateTemplate, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCreateDescriptorUpdateTemplate fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCreateDescriptorUpdateTemplate, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCreateDescriptorUpdateTemplate)port_vk_resolve_device("vkCreateDescriptorUpdateTemplate", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1846,9 +1641,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateDescriptorUpdateTemplate(VkDevice device,
 VKAPI_ATTR VkResult VKAPI_CALL vkCreateDevice(VkPhysicalDevice physicalDevice, const VkDeviceCreateInfo* pCreateInfo, const VkAllocationCallbacks* pAllocator, VkDevice* pDevice) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCreateDevice, __ATOMIC_ACQUIRE);
-    PFN_vkCreateDevice fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                                ? __atomic_load_n(&s_pfn_vkCreateDevice, __ATOMIC_ACQUIRE)
-                                : NULL;
+    PFN_vkCreateDevice fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCreateDevice, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCreateDevice)port_vk_resolve_instance("vkCreateDevice", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1856,16 +1649,11 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateDevice(VkPhysicalDevice physicalDevice, c
             __atomic_store_n(&s_gen_vkCreateDevice, cur_gen, __ATOMIC_RELEASE);
         }
     }
-    if (!fn) {
-        return VK_ERROR_INITIALIZATION_FAILED;
-    }
+    if (!fn) { return VK_ERROR_INITIALIZATION_FAILED; }
     VkResult vr = fn(physicalDevice, pCreateInfo, pAllocator, pDevice);
     if (vr == VK_SUCCESS && pDevice && *pDevice != VK_NULL_HANDLE) {
         VkInstance inst = __atomic_load_n(&g_port_vk_instance, __ATOMIC_ACQUIRE);
-        PFN_vkGetDeviceProcAddr gdpa =
-            (inst != VK_NULL_HANDLE)
-                ? (PFN_vkGetDeviceProcAddr)vk_icdGetInstanceProcAddr(inst, "vkGetDeviceProcAddr")
-                : NULL;
+        PFN_vkGetDeviceProcAddr gdpa = (inst != VK_NULL_HANDLE) ? (PFN_vkGetDeviceProcAddr)vk_icdGetInstanceProcAddr(inst, "vkGetDeviceProcAddr") : NULL;
         __atomic_store_n(&g_port_vk_get_dev_proc, gdpa, __ATOMIC_RELEASE);
         __atomic_store_n(&g_port_vk_device, *pDevice, __ATOMIC_RELEASE);
         __atomic_add_fetch(&g_port_vk_dev_gen, 1u, __ATOMIC_ACQ_REL);
@@ -1876,9 +1664,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateDevice(VkPhysicalDevice physicalDevice, c
 VKAPI_ATTR VkResult VKAPI_CALL vkCreateDisplayPlaneSurfaceKHR(VkInstance instance, const VkDisplaySurfaceCreateInfoKHR* pCreateInfo, const VkAllocationCallbacks* pAllocator, VkSurfaceKHR* pSurface) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCreateDisplayPlaneSurfaceKHR, __ATOMIC_ACQUIRE);
-    PFN_vkCreateDisplayPlaneSurfaceKHR fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCreateDisplayPlaneSurfaceKHR, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCreateDisplayPlaneSurfaceKHR fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCreateDisplayPlaneSurfaceKHR, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCreateDisplayPlaneSurfaceKHR)port_vk_resolve_instance("vkCreateDisplayPlaneSurfaceKHR", instance);
         if (fn && __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1892,9 +1678,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateDisplayPlaneSurfaceKHR(VkInstance instanc
 VKAPI_ATTR VkResult VKAPI_CALL vkCreateFence(VkDevice device, const VkFenceCreateInfo* pCreateInfo, const VkAllocationCallbacks* pAllocator, VkFence* pFence) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCreateFence, __ATOMIC_ACQUIRE);
-    PFN_vkCreateFence fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCreateFence, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCreateFence fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCreateFence, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCreateFence)port_vk_resolve_device("vkCreateFence", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1908,9 +1692,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateFence(VkDevice device, const VkFenceCreat
 VKAPI_ATTR VkResult VKAPI_CALL vkCreateFramebuffer(VkDevice device, const VkFramebufferCreateInfo* pCreateInfo, const VkAllocationCallbacks* pAllocator, VkFramebuffer* pFramebuffer) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCreateFramebuffer, __ATOMIC_ACQUIRE);
-    PFN_vkCreateFramebuffer fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCreateFramebuffer, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCreateFramebuffer fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCreateFramebuffer, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCreateFramebuffer)port_vk_resolve_device("vkCreateFramebuffer", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1924,9 +1706,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateFramebuffer(VkDevice device, const VkFram
 VKAPI_ATTR VkResult VKAPI_CALL vkCreateGraphicsPipelines(VkDevice device, VkPipelineCache pipelineCache, uint32_t createInfoCount, const VkGraphicsPipelineCreateInfo* pCreateInfos, const VkAllocationCallbacks* pAllocator, VkPipeline* pPipelines) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCreateGraphicsPipelines, __ATOMIC_ACQUIRE);
-    PFN_vkCreateGraphicsPipelines fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCreateGraphicsPipelines, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCreateGraphicsPipelines fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCreateGraphicsPipelines, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCreateGraphicsPipelines)port_vk_resolve_device("vkCreateGraphicsPipelines", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1940,9 +1720,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateGraphicsPipelines(VkDevice device, VkPipe
 VKAPI_ATTR VkResult VKAPI_CALL vkCreateImage(VkDevice device, const VkImageCreateInfo* pCreateInfo, const VkAllocationCallbacks* pAllocator, VkImage* pImage) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCreateImage, __ATOMIC_ACQUIRE);
-    PFN_vkCreateImage fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCreateImage, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCreateImage fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCreateImage, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCreateImage)port_vk_resolve_device("vkCreateImage", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1956,9 +1734,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateImage(VkDevice device, const VkImageCreat
 VKAPI_ATTR VkResult VKAPI_CALL vkCreateImageView(VkDevice device, const VkImageViewCreateInfo* pCreateInfo, const VkAllocationCallbacks* pAllocator, VkImageView* pView) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCreateImageView, __ATOMIC_ACQUIRE);
-    PFN_vkCreateImageView fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCreateImageView, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCreateImageView fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCreateImageView, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCreateImageView)port_vk_resolve_device("vkCreateImageView", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1972,9 +1748,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateImageView(VkDevice device, const VkImageV
 VKAPI_ATTR VkResult VKAPI_CALL vkCreateInstance(const VkInstanceCreateInfo* pCreateInfo, const VkAllocationCallbacks* pAllocator, VkInstance* pInstance) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_global_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCreateInstance, __ATOMIC_ACQUIRE);
-    PFN_vkCreateInstance fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                                  ? __atomic_load_n(&s_pfn_vkCreateInstance, __ATOMIC_ACQUIRE)
-                                  : NULL;
+    PFN_vkCreateInstance fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCreateInstance, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCreateInstance)port_vk_resolve_global("vkCreateInstance");
         if (fn && __atomic_load_n(&g_port_vk_global_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -1982,13 +1756,10 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateInstance(const VkInstanceCreateInfo* pCre
             __atomic_store_n(&s_gen_vkCreateInstance, cur_gen, __ATOMIC_RELEASE);
         }
     }
-    if (!fn) {
-        return VK_ERROR_INITIALIZATION_FAILED;
-    }
+    if (!fn) { return VK_ERROR_INITIALIZATION_FAILED; }
     VkResult vr = fn(pCreateInfo, pAllocator, pInstance);
     if (vr == VK_SUCCESS && pInstance && *pInstance != VK_NULL_HANDLE) {
-        PFN_vkGetDeviceProcAddr gdpa =
-            (PFN_vkGetDeviceProcAddr)vk_icdGetInstanceProcAddr(*pInstance, "vkGetDeviceProcAddr");
+        PFN_vkGetDeviceProcAddr gdpa = (PFN_vkGetDeviceProcAddr)vk_icdGetInstanceProcAddr(*pInstance, "vkGetDeviceProcAddr");
         __atomic_store_n(&g_port_vk_instance, *pInstance, __ATOMIC_RELEASE);
         __atomic_store_n(&g_port_vk_get_dev_proc, gdpa, __ATOMIC_RELEASE);
         __atomic_add_fetch(&g_port_vk_inst_gen, 1u, __ATOMIC_ACQ_REL);
@@ -1999,9 +1770,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateInstance(const VkInstanceCreateInfo* pCre
 VKAPI_ATTR VkResult VKAPI_CALL vkCreatePipelineCache(VkDevice device, const VkPipelineCacheCreateInfo* pCreateInfo, const VkAllocationCallbacks* pAllocator, VkPipelineCache* pPipelineCache) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCreatePipelineCache, __ATOMIC_ACQUIRE);
-    PFN_vkCreatePipelineCache fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCreatePipelineCache, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCreatePipelineCache fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCreatePipelineCache, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCreatePipelineCache)port_vk_resolve_device("vkCreatePipelineCache", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2015,9 +1784,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreatePipelineCache(VkDevice device, const VkPi
 VKAPI_ATTR VkResult VKAPI_CALL vkCreatePipelineLayout(VkDevice device, const VkPipelineLayoutCreateInfo* pCreateInfo, const VkAllocationCallbacks* pAllocator, VkPipelineLayout* pPipelineLayout) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCreatePipelineLayout, __ATOMIC_ACQUIRE);
-    PFN_vkCreatePipelineLayout fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCreatePipelineLayout, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCreatePipelineLayout fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCreatePipelineLayout, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCreatePipelineLayout)port_vk_resolve_device("vkCreatePipelineLayout", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2031,9 +1798,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreatePipelineLayout(VkDevice device, const VkP
 VKAPI_ATTR VkResult VKAPI_CALL vkCreateQueryPool(VkDevice device, const VkQueryPoolCreateInfo* pCreateInfo, const VkAllocationCallbacks* pAllocator, VkQueryPool* pQueryPool) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCreateQueryPool, __ATOMIC_ACQUIRE);
-    PFN_vkCreateQueryPool fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCreateQueryPool, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCreateQueryPool fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCreateQueryPool, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCreateQueryPool)port_vk_resolve_device("vkCreateQueryPool", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2047,9 +1812,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateQueryPool(VkDevice device, const VkQueryP
 VKAPI_ATTR VkResult VKAPI_CALL vkCreateRenderPass(VkDevice device, const VkRenderPassCreateInfo* pCreateInfo, const VkAllocationCallbacks* pAllocator, VkRenderPass* pRenderPass) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCreateRenderPass, __ATOMIC_ACQUIRE);
-    PFN_vkCreateRenderPass fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCreateRenderPass, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCreateRenderPass fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCreateRenderPass, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCreateRenderPass)port_vk_resolve_device("vkCreateRenderPass", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2063,9 +1826,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateRenderPass(VkDevice device, const VkRende
 VKAPI_ATTR VkResult VKAPI_CALL vkCreateSampler(VkDevice device, const VkSamplerCreateInfo* pCreateInfo, const VkAllocationCallbacks* pAllocator, VkSampler* pSampler) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCreateSampler, __ATOMIC_ACQUIRE);
-    PFN_vkCreateSampler fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCreateSampler, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCreateSampler fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCreateSampler, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCreateSampler)port_vk_resolve_device("vkCreateSampler", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2079,9 +1840,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateSampler(VkDevice device, const VkSamplerC
 VKAPI_ATTR VkResult VKAPI_CALL vkCreateSemaphore(VkDevice device, const VkSemaphoreCreateInfo* pCreateInfo, const VkAllocationCallbacks* pAllocator, VkSemaphore* pSemaphore) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCreateSemaphore, __ATOMIC_ACQUIRE);
-    PFN_vkCreateSemaphore fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCreateSemaphore, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCreateSemaphore fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCreateSemaphore, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCreateSemaphore)port_vk_resolve_device("vkCreateSemaphore", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2095,9 +1854,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateSemaphore(VkDevice device, const VkSemaph
 VKAPI_ATTR VkResult VKAPI_CALL vkCreateShaderModule(VkDevice device, const VkShaderModuleCreateInfo* pCreateInfo, const VkAllocationCallbacks* pAllocator, VkShaderModule* pShaderModule) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCreateShaderModule, __ATOMIC_ACQUIRE);
-    PFN_vkCreateShaderModule fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCreateShaderModule, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCreateShaderModule fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCreateShaderModule, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCreateShaderModule)port_vk_resolve_device("vkCreateShaderModule", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2111,9 +1868,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateShaderModule(VkDevice device, const VkSha
 VKAPI_ATTR VkResult VKAPI_CALL vkCreateSwapchainKHR(VkDevice device, const VkSwapchainCreateInfoKHR* pCreateInfo, const VkAllocationCallbacks* pAllocator, VkSwapchainKHR* pSwapchain) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCreateSwapchainKHR, __ATOMIC_ACQUIRE);
-    PFN_vkCreateSwapchainKHR fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkCreateSwapchainKHR, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkCreateSwapchainKHR fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkCreateSwapchainKHR, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkCreateSwapchainKHR)port_vk_resolve_device("vkCreateSwapchainKHR", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2127,9 +1882,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateSwapchainKHR(VkDevice device, const VkSwa
 VKAPI_ATTR void VKAPI_CALL vkDestroyBuffer(VkDevice device, VkBuffer buffer, const VkAllocationCallbacks* pAllocator) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkDestroyBuffer, __ATOMIC_ACQUIRE);
-    PFN_vkDestroyBuffer fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkDestroyBuffer, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkDestroyBuffer fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkDestroyBuffer, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkDestroyBuffer)port_vk_resolve_device("vkDestroyBuffer", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2143,9 +1896,7 @@ VKAPI_ATTR void VKAPI_CALL vkDestroyBuffer(VkDevice device, VkBuffer buffer, con
 VKAPI_ATTR void VKAPI_CALL vkDestroyBufferView(VkDevice device, VkBufferView bufferView, const VkAllocationCallbacks* pAllocator) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkDestroyBufferView, __ATOMIC_ACQUIRE);
-    PFN_vkDestroyBufferView fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkDestroyBufferView, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkDestroyBufferView fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkDestroyBufferView, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkDestroyBufferView)port_vk_resolve_device("vkDestroyBufferView", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2159,9 +1910,7 @@ VKAPI_ATTR void VKAPI_CALL vkDestroyBufferView(VkDevice device, VkBufferView buf
 VKAPI_ATTR void VKAPI_CALL vkDestroyCommandPool(VkDevice device, VkCommandPool commandPool, const VkAllocationCallbacks* pAllocator) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkDestroyCommandPool, __ATOMIC_ACQUIRE);
-    PFN_vkDestroyCommandPool fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkDestroyCommandPool, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkDestroyCommandPool fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkDestroyCommandPool, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkDestroyCommandPool)port_vk_resolve_device("vkDestroyCommandPool", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2175,9 +1924,7 @@ VKAPI_ATTR void VKAPI_CALL vkDestroyCommandPool(VkDevice device, VkCommandPool c
 VKAPI_ATTR void VKAPI_CALL vkDestroyDebugUtilsMessengerEXT(VkInstance instance, VkDebugUtilsMessengerEXT messenger, const VkAllocationCallbacks* pAllocator) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkDestroyDebugUtilsMessengerEXT, __ATOMIC_ACQUIRE);
-    PFN_vkDestroyDebugUtilsMessengerEXT fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkDestroyDebugUtilsMessengerEXT, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkDestroyDebugUtilsMessengerEXT fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkDestroyDebugUtilsMessengerEXT, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkDestroyDebugUtilsMessengerEXT)port_vk_resolve_instance("vkDestroyDebugUtilsMessengerEXT", instance);
         if (fn && __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2191,9 +1938,7 @@ VKAPI_ATTR void VKAPI_CALL vkDestroyDebugUtilsMessengerEXT(VkInstance instance, 
 VKAPI_ATTR void VKAPI_CALL vkDestroyDescriptorPool(VkDevice device, VkDescriptorPool descriptorPool, const VkAllocationCallbacks* pAllocator) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkDestroyDescriptorPool, __ATOMIC_ACQUIRE);
-    PFN_vkDestroyDescriptorPool fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkDestroyDescriptorPool, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkDestroyDescriptorPool fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkDestroyDescriptorPool, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkDestroyDescriptorPool)port_vk_resolve_device("vkDestroyDescriptorPool", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2207,9 +1952,7 @@ VKAPI_ATTR void VKAPI_CALL vkDestroyDescriptorPool(VkDevice device, VkDescriptor
 VKAPI_ATTR void VKAPI_CALL vkDestroyDescriptorSetLayout(VkDevice device, VkDescriptorSetLayout descriptorSetLayout, const VkAllocationCallbacks* pAllocator) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkDestroyDescriptorSetLayout, __ATOMIC_ACQUIRE);
-    PFN_vkDestroyDescriptorSetLayout fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkDestroyDescriptorSetLayout, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkDestroyDescriptorSetLayout fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkDestroyDescriptorSetLayout, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkDestroyDescriptorSetLayout)port_vk_resolve_device("vkDestroyDescriptorSetLayout", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2223,9 +1966,7 @@ VKAPI_ATTR void VKAPI_CALL vkDestroyDescriptorSetLayout(VkDevice device, VkDescr
 VKAPI_ATTR void VKAPI_CALL vkDestroyDescriptorUpdateTemplate(VkDevice device, VkDescriptorUpdateTemplate descriptorUpdateTemplate, const VkAllocationCallbacks* pAllocator) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkDestroyDescriptorUpdateTemplate, __ATOMIC_ACQUIRE);
-    PFN_vkDestroyDescriptorUpdateTemplate fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkDestroyDescriptorUpdateTemplate, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkDestroyDescriptorUpdateTemplate fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkDestroyDescriptorUpdateTemplate, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkDestroyDescriptorUpdateTemplate)port_vk_resolve_device("vkDestroyDescriptorUpdateTemplate", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2237,21 +1978,13 @@ VKAPI_ATTR void VKAPI_CALL vkDestroyDescriptorUpdateTemplate(VkDevice device, Vk
 }
 
 VKAPI_ATTR void VKAPI_CALL vkDestroyDevice(VkDevice device, const VkAllocationCallbacks* pAllocator) {
-    if (device == VK_NULL_HANDLE) {
-        return;
-    }
+    if (device == VK_NULL_HANDLE) { return; }
     VkDevice cur_dev = __atomic_load_n(&g_port_vk_device, __ATOMIC_ACQUIRE);
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkDestroyDevice, __ATOMIC_ACQUIRE);
-    PFN_vkDestroyDevice fn = (__builtin_expect(cur_dev == device && cached_gen == cur_gen, 1))
-                                 ? __atomic_load_n(&s_pfn_vkDestroyDevice, __ATOMIC_ACQUIRE)
-                                 : NULL;
-    if (__builtin_expect(!fn, 0)) {
-        fn = (PFN_vkDestroyDevice)port_vk_resolve_device("vkDestroyDevice", device);
-    }
-    if (fn) {
-        fn(device, pAllocator);
-    }
+    PFN_vkDestroyDevice fn = (__builtin_expect(cur_dev == device && cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkDestroyDevice, __ATOMIC_ACQUIRE) : NULL;
+    if (__builtin_expect(!fn, 0)) { fn = (PFN_vkDestroyDevice)port_vk_resolve_device("vkDestroyDevice", device); }
+    if (fn) { fn(device, pAllocator); }
     if (__atomic_load_n(&g_port_vk_device, __ATOMIC_ACQUIRE) == device) {
         __atomic_store_n(&g_port_vk_device, VK_NULL_HANDLE, __ATOMIC_RELEASE);
         __atomic_store_n(&g_port_vk_get_dev_proc, NULL, __ATOMIC_RELEASE);
@@ -2262,9 +1995,7 @@ VKAPI_ATTR void VKAPI_CALL vkDestroyDevice(VkDevice device, const VkAllocationCa
 VKAPI_ATTR void VKAPI_CALL vkDestroyFence(VkDevice device, VkFence fence, const VkAllocationCallbacks* pAllocator) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkDestroyFence, __ATOMIC_ACQUIRE);
-    PFN_vkDestroyFence fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkDestroyFence, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkDestroyFence fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkDestroyFence, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkDestroyFence)port_vk_resolve_device("vkDestroyFence", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2278,9 +2009,7 @@ VKAPI_ATTR void VKAPI_CALL vkDestroyFence(VkDevice device, VkFence fence, const 
 VKAPI_ATTR void VKAPI_CALL vkDestroyFramebuffer(VkDevice device, VkFramebuffer framebuffer, const VkAllocationCallbacks* pAllocator) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkDestroyFramebuffer, __ATOMIC_ACQUIRE);
-    PFN_vkDestroyFramebuffer fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkDestroyFramebuffer, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkDestroyFramebuffer fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkDestroyFramebuffer, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkDestroyFramebuffer)port_vk_resolve_device("vkDestroyFramebuffer", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2294,9 +2023,7 @@ VKAPI_ATTR void VKAPI_CALL vkDestroyFramebuffer(VkDevice device, VkFramebuffer f
 VKAPI_ATTR void VKAPI_CALL vkDestroyImage(VkDevice device, VkImage image, const VkAllocationCallbacks* pAllocator) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkDestroyImage, __ATOMIC_ACQUIRE);
-    PFN_vkDestroyImage fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkDestroyImage, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkDestroyImage fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkDestroyImage, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkDestroyImage)port_vk_resolve_device("vkDestroyImage", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2310,9 +2037,7 @@ VKAPI_ATTR void VKAPI_CALL vkDestroyImage(VkDevice device, VkImage image, const 
 VKAPI_ATTR void VKAPI_CALL vkDestroyImageView(VkDevice device, VkImageView imageView, const VkAllocationCallbacks* pAllocator) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkDestroyImageView, __ATOMIC_ACQUIRE);
-    PFN_vkDestroyImageView fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkDestroyImageView, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkDestroyImageView fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkDestroyImageView, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkDestroyImageView)port_vk_resolve_device("vkDestroyImageView", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2324,21 +2049,13 @@ VKAPI_ATTR void VKAPI_CALL vkDestroyImageView(VkDevice device, VkImageView image
 }
 
 VKAPI_ATTR void VKAPI_CALL vkDestroyInstance(VkInstance instance, const VkAllocationCallbacks* pAllocator) {
-    if (instance == VK_NULL_HANDLE) {
-        return;
-    }
+    if (instance == VK_NULL_HANDLE) { return; }
     VkInstance cur_inst = __atomic_load_n(&g_port_vk_instance, __ATOMIC_ACQUIRE);
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkDestroyInstance, __ATOMIC_ACQUIRE);
-    PFN_vkDestroyInstance fn = (__builtin_expect(cur_inst == instance && cached_gen == cur_gen, 1))
-                                   ? __atomic_load_n(&s_pfn_vkDestroyInstance, __ATOMIC_ACQUIRE)
-                                   : NULL;
-    if (__builtin_expect(!fn, 0)) {
-        fn = (PFN_vkDestroyInstance)port_vk_resolve_instance("vkDestroyInstance", instance);
-    }
-    if (fn) {
-        fn(instance, pAllocator);
-    }
+    PFN_vkDestroyInstance fn = (__builtin_expect(cur_inst == instance && cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkDestroyInstance, __ATOMIC_ACQUIRE) : NULL;
+    if (__builtin_expect(!fn, 0)) { fn = (PFN_vkDestroyInstance)port_vk_resolve_instance("vkDestroyInstance", instance); }
+    if (fn) { fn(instance, pAllocator); }
     if (__atomic_load_n(&g_port_vk_instance, __ATOMIC_ACQUIRE) == instance) {
         __atomic_store_n(&g_port_vk_device, VK_NULL_HANDLE, __ATOMIC_RELEASE);
         __atomic_store_n(&g_port_vk_get_dev_proc, NULL, __ATOMIC_RELEASE);
@@ -2351,9 +2068,7 @@ VKAPI_ATTR void VKAPI_CALL vkDestroyInstance(VkInstance instance, const VkAlloca
 VKAPI_ATTR void VKAPI_CALL vkDestroyPipeline(VkDevice device, VkPipeline pipeline, const VkAllocationCallbacks* pAllocator) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkDestroyPipeline, __ATOMIC_ACQUIRE);
-    PFN_vkDestroyPipeline fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkDestroyPipeline, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkDestroyPipeline fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkDestroyPipeline, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkDestroyPipeline)port_vk_resolve_device("vkDestroyPipeline", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2367,9 +2082,7 @@ VKAPI_ATTR void VKAPI_CALL vkDestroyPipeline(VkDevice device, VkPipeline pipelin
 VKAPI_ATTR void VKAPI_CALL vkDestroyPipelineCache(VkDevice device, VkPipelineCache pipelineCache, const VkAllocationCallbacks* pAllocator) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkDestroyPipelineCache, __ATOMIC_ACQUIRE);
-    PFN_vkDestroyPipelineCache fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkDestroyPipelineCache, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkDestroyPipelineCache fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkDestroyPipelineCache, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkDestroyPipelineCache)port_vk_resolve_device("vkDestroyPipelineCache", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2383,9 +2096,7 @@ VKAPI_ATTR void VKAPI_CALL vkDestroyPipelineCache(VkDevice device, VkPipelineCac
 VKAPI_ATTR void VKAPI_CALL vkDestroyPipelineLayout(VkDevice device, VkPipelineLayout pipelineLayout, const VkAllocationCallbacks* pAllocator) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkDestroyPipelineLayout, __ATOMIC_ACQUIRE);
-    PFN_vkDestroyPipelineLayout fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkDestroyPipelineLayout, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkDestroyPipelineLayout fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkDestroyPipelineLayout, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkDestroyPipelineLayout)port_vk_resolve_device("vkDestroyPipelineLayout", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2399,9 +2110,7 @@ VKAPI_ATTR void VKAPI_CALL vkDestroyPipelineLayout(VkDevice device, VkPipelineLa
 VKAPI_ATTR void VKAPI_CALL vkDestroyQueryPool(VkDevice device, VkQueryPool queryPool, const VkAllocationCallbacks* pAllocator) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkDestroyQueryPool, __ATOMIC_ACQUIRE);
-    PFN_vkDestroyQueryPool fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkDestroyQueryPool, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkDestroyQueryPool fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkDestroyQueryPool, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkDestroyQueryPool)port_vk_resolve_device("vkDestroyQueryPool", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2415,9 +2124,7 @@ VKAPI_ATTR void VKAPI_CALL vkDestroyQueryPool(VkDevice device, VkQueryPool query
 VKAPI_ATTR void VKAPI_CALL vkDestroyRenderPass(VkDevice device, VkRenderPass renderPass, const VkAllocationCallbacks* pAllocator) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkDestroyRenderPass, __ATOMIC_ACQUIRE);
-    PFN_vkDestroyRenderPass fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkDestroyRenderPass, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkDestroyRenderPass fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkDestroyRenderPass, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkDestroyRenderPass)port_vk_resolve_device("vkDestroyRenderPass", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2431,9 +2138,7 @@ VKAPI_ATTR void VKAPI_CALL vkDestroyRenderPass(VkDevice device, VkRenderPass ren
 VKAPI_ATTR void VKAPI_CALL vkDestroySampler(VkDevice device, VkSampler sampler, const VkAllocationCallbacks* pAllocator) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkDestroySampler, __ATOMIC_ACQUIRE);
-    PFN_vkDestroySampler fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkDestroySampler, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkDestroySampler fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkDestroySampler, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkDestroySampler)port_vk_resolve_device("vkDestroySampler", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2447,9 +2152,7 @@ VKAPI_ATTR void VKAPI_CALL vkDestroySampler(VkDevice device, VkSampler sampler, 
 VKAPI_ATTR void VKAPI_CALL vkDestroySemaphore(VkDevice device, VkSemaphore semaphore, const VkAllocationCallbacks* pAllocator) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkDestroySemaphore, __ATOMIC_ACQUIRE);
-    PFN_vkDestroySemaphore fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkDestroySemaphore, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkDestroySemaphore fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkDestroySemaphore, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkDestroySemaphore)port_vk_resolve_device("vkDestroySemaphore", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2463,9 +2166,7 @@ VKAPI_ATTR void VKAPI_CALL vkDestroySemaphore(VkDevice device, VkSemaphore semap
 VKAPI_ATTR void VKAPI_CALL vkDestroyShaderModule(VkDevice device, VkShaderModule shaderModule, const VkAllocationCallbacks* pAllocator) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkDestroyShaderModule, __ATOMIC_ACQUIRE);
-    PFN_vkDestroyShaderModule fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkDestroyShaderModule, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkDestroyShaderModule fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkDestroyShaderModule, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkDestroyShaderModule)port_vk_resolve_device("vkDestroyShaderModule", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2479,9 +2180,7 @@ VKAPI_ATTR void VKAPI_CALL vkDestroyShaderModule(VkDevice device, VkShaderModule
 VKAPI_ATTR void VKAPI_CALL vkDestroySurfaceKHR(VkInstance instance, VkSurfaceKHR surface, const VkAllocationCallbacks* pAllocator) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkDestroySurfaceKHR, __ATOMIC_ACQUIRE);
-    PFN_vkDestroySurfaceKHR fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkDestroySurfaceKHR, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkDestroySurfaceKHR fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkDestroySurfaceKHR, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkDestroySurfaceKHR)port_vk_resolve_instance("vkDestroySurfaceKHR", instance);
         if (fn && __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2495,9 +2194,7 @@ VKAPI_ATTR void VKAPI_CALL vkDestroySurfaceKHR(VkInstance instance, VkSurfaceKHR
 VKAPI_ATTR void VKAPI_CALL vkDestroySwapchainKHR(VkDevice device, VkSwapchainKHR swapchain, const VkAllocationCallbacks* pAllocator) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkDestroySwapchainKHR, __ATOMIC_ACQUIRE);
-    PFN_vkDestroySwapchainKHR fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkDestroySwapchainKHR, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkDestroySwapchainKHR fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkDestroySwapchainKHR, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkDestroySwapchainKHR)port_vk_resolve_device("vkDestroySwapchainKHR", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2511,9 +2208,7 @@ VKAPI_ATTR void VKAPI_CALL vkDestroySwapchainKHR(VkDevice device, VkSwapchainKHR
 VKAPI_ATTR VkResult VKAPI_CALL vkDeviceWaitIdle(VkDevice device) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkDeviceWaitIdle, __ATOMIC_ACQUIRE);
-    PFN_vkDeviceWaitIdle fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkDeviceWaitIdle, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkDeviceWaitIdle fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkDeviceWaitIdle, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkDeviceWaitIdle)port_vk_resolve_device("vkDeviceWaitIdle", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2527,9 +2222,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkDeviceWaitIdle(VkDevice device) {
 VKAPI_ATTR VkResult VKAPI_CALL vkEndCommandBuffer(VkCommandBuffer commandBuffer) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkEndCommandBuffer, __ATOMIC_ACQUIRE);
-    PFN_vkEndCommandBuffer fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkEndCommandBuffer, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkEndCommandBuffer fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkEndCommandBuffer, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkEndCommandBuffer)port_vk_resolve_device("vkEndCommandBuffer", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2543,9 +2236,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkEndCommandBuffer(VkCommandBuffer commandBuffer)
 VKAPI_ATTR VkResult VKAPI_CALL vkEnumerateDeviceExtensionProperties(VkPhysicalDevice physicalDevice, const char* pLayerName, uint32_t* pPropertyCount, VkExtensionProperties* pProperties) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkEnumerateDeviceExtensionProperties, __ATOMIC_ACQUIRE);
-    PFN_vkEnumerateDeviceExtensionProperties fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkEnumerateDeviceExtensionProperties, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkEnumerateDeviceExtensionProperties fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkEnumerateDeviceExtensionProperties, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkEnumerateDeviceExtensionProperties)port_vk_resolve_instance("vkEnumerateDeviceExtensionProperties", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2559,9 +2250,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkEnumerateDeviceExtensionProperties(VkPhysicalDe
 VKAPI_ATTR VkResult VKAPI_CALL vkEnumerateInstanceExtensionProperties(const char* pLayerName, uint32_t* pPropertyCount, VkExtensionProperties* pProperties) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_global_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkEnumerateInstanceExtensionProperties, __ATOMIC_ACQUIRE);
-    PFN_vkEnumerateInstanceExtensionProperties fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkEnumerateInstanceExtensionProperties, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkEnumerateInstanceExtensionProperties fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkEnumerateInstanceExtensionProperties, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkEnumerateInstanceExtensionProperties)port_vk_resolve_global("vkEnumerateInstanceExtensionProperties");
         if (fn && __atomic_load_n(&g_port_vk_global_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2575,9 +2264,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkEnumerateInstanceExtensionProperties(const char
 VKAPI_ATTR VkResult VKAPI_CALL vkEnumerateInstanceLayerProperties(uint32_t* pPropertyCount, VkLayerProperties* pProperties) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_global_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkEnumerateInstanceLayerProperties, __ATOMIC_ACQUIRE);
-    PFN_vkEnumerateInstanceLayerProperties fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkEnumerateInstanceLayerProperties, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkEnumerateInstanceLayerProperties fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkEnumerateInstanceLayerProperties, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkEnumerateInstanceLayerProperties)port_vk_resolve_global("vkEnumerateInstanceLayerProperties");
         if (fn && __atomic_load_n(&g_port_vk_global_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2591,9 +2278,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkEnumerateInstanceLayerProperties(uint32_t* pPro
 VKAPI_ATTR VkResult VKAPI_CALL vkEnumerateInstanceVersion(uint32_t* pApiVersion) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_global_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkEnumerateInstanceVersion, __ATOMIC_ACQUIRE);
-    PFN_vkEnumerateInstanceVersion fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkEnumerateInstanceVersion, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkEnumerateInstanceVersion fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkEnumerateInstanceVersion, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkEnumerateInstanceVersion)port_vk_resolve_global("vkEnumerateInstanceVersion");
         if (fn && __atomic_load_n(&g_port_vk_global_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2607,9 +2292,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkEnumerateInstanceVersion(uint32_t* pApiVersion)
 VKAPI_ATTR VkResult VKAPI_CALL vkEnumeratePhysicalDevices(VkInstance instance, uint32_t* pPhysicalDeviceCount, VkPhysicalDevice* pPhysicalDevices) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkEnumeratePhysicalDevices, __ATOMIC_ACQUIRE);
-    PFN_vkEnumeratePhysicalDevices fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkEnumeratePhysicalDevices, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkEnumeratePhysicalDevices fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkEnumeratePhysicalDevices, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkEnumeratePhysicalDevices)port_vk_resolve_instance("vkEnumeratePhysicalDevices", instance);
         if (fn && __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2623,9 +2306,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkEnumeratePhysicalDevices(VkInstance instance, u
 VKAPI_ATTR VkResult VKAPI_CALL vkFlushMappedMemoryRanges(VkDevice device, uint32_t memoryRangeCount, const VkMappedMemoryRange* pMemoryRanges) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkFlushMappedMemoryRanges, __ATOMIC_ACQUIRE);
-    PFN_vkFlushMappedMemoryRanges fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkFlushMappedMemoryRanges, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkFlushMappedMemoryRanges fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkFlushMappedMemoryRanges, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkFlushMappedMemoryRanges)port_vk_resolve_device("vkFlushMappedMemoryRanges", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2639,9 +2320,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkFlushMappedMemoryRanges(VkDevice device, uint32
 VKAPI_ATTR void VKAPI_CALL vkFreeCommandBuffers(VkDevice device, VkCommandPool commandPool, uint32_t commandBufferCount, const VkCommandBuffer* pCommandBuffers) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkFreeCommandBuffers, __ATOMIC_ACQUIRE);
-    PFN_vkFreeCommandBuffers fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkFreeCommandBuffers, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkFreeCommandBuffers fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkFreeCommandBuffers, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkFreeCommandBuffers)port_vk_resolve_device("vkFreeCommandBuffers", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2655,9 +2334,7 @@ VKAPI_ATTR void VKAPI_CALL vkFreeCommandBuffers(VkDevice device, VkCommandPool c
 VKAPI_ATTR VkResult VKAPI_CALL vkFreeDescriptorSets(VkDevice device, VkDescriptorPool descriptorPool, uint32_t descriptorSetCount, const VkDescriptorSet* pDescriptorSets) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkFreeDescriptorSets, __ATOMIC_ACQUIRE);
-    PFN_vkFreeDescriptorSets fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkFreeDescriptorSets, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkFreeDescriptorSets fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkFreeDescriptorSets, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkFreeDescriptorSets)port_vk_resolve_device("vkFreeDescriptorSets", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2671,9 +2348,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkFreeDescriptorSets(VkDevice device, VkDescripto
 VKAPI_ATTR void VKAPI_CALL vkFreeMemory(VkDevice device, VkDeviceMemory memory, const VkAllocationCallbacks* pAllocator) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkFreeMemory, __ATOMIC_ACQUIRE);
-    PFN_vkFreeMemory fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkFreeMemory, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkFreeMemory fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkFreeMemory, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkFreeMemory)port_vk_resolve_device("vkFreeMemory", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2687,9 +2362,7 @@ VKAPI_ATTR void VKAPI_CALL vkFreeMemory(VkDevice device, VkDeviceMemory memory, 
 VKAPI_ATTR VkDeviceAddress VKAPI_CALL vkGetBufferDeviceAddress(VkDevice device, const VkBufferDeviceAddressInfo* pInfo) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetBufferDeviceAddress, __ATOMIC_ACQUIRE);
-    PFN_vkGetBufferDeviceAddress fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetBufferDeviceAddress, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetBufferDeviceAddress fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetBufferDeviceAddress, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetBufferDeviceAddress)port_vk_resolve_device("vkGetBufferDeviceAddress", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2703,9 +2376,7 @@ VKAPI_ATTR VkDeviceAddress VKAPI_CALL vkGetBufferDeviceAddress(VkDevice device, 
 VKAPI_ATTR void VKAPI_CALL vkGetBufferMemoryRequirements(VkDevice device, VkBuffer buffer, VkMemoryRequirements* pMemoryRequirements) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetBufferMemoryRequirements, __ATOMIC_ACQUIRE);
-    PFN_vkGetBufferMemoryRequirements fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetBufferMemoryRequirements, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetBufferMemoryRequirements fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetBufferMemoryRequirements, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetBufferMemoryRequirements)port_vk_resolve_device("vkGetBufferMemoryRequirements", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2719,9 +2390,7 @@ VKAPI_ATTR void VKAPI_CALL vkGetBufferMemoryRequirements(VkDevice device, VkBuff
 VKAPI_ATTR void VKAPI_CALL vkGetBufferMemoryRequirements2(VkDevice device, const VkBufferMemoryRequirementsInfo2* pInfo, VkMemoryRequirements2* pMemoryRequirements) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetBufferMemoryRequirements2, __ATOMIC_ACQUIRE);
-    PFN_vkGetBufferMemoryRequirements2 fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetBufferMemoryRequirements2, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetBufferMemoryRequirements2 fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetBufferMemoryRequirements2, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetBufferMemoryRequirements2)port_vk_resolve_device("vkGetBufferMemoryRequirements2", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2735,9 +2404,7 @@ VKAPI_ATTR void VKAPI_CALL vkGetBufferMemoryRequirements2(VkDevice device, const
 VKAPI_ATTR void VKAPI_CALL vkGetBufferMemoryRequirements2KHR(VkDevice device, const VkBufferMemoryRequirementsInfo2* pInfo, VkMemoryRequirements2* pMemoryRequirements) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetBufferMemoryRequirements2KHR, __ATOMIC_ACQUIRE);
-    PFN_vkGetBufferMemoryRequirements2KHR fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetBufferMemoryRequirements2KHR, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetBufferMemoryRequirements2KHR fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetBufferMemoryRequirements2KHR, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetBufferMemoryRequirements2KHR)port_vk_resolve_device("vkGetBufferMemoryRequirements2KHR", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2751,9 +2418,7 @@ VKAPI_ATTR void VKAPI_CALL vkGetBufferMemoryRequirements2KHR(VkDevice device, co
 VKAPI_ATTR void VKAPI_CALL vkGetDeviceBufferMemoryRequirements(VkDevice device, const VkDeviceBufferMemoryRequirements* pInfo, VkMemoryRequirements2* pMemoryRequirements) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetDeviceBufferMemoryRequirements, __ATOMIC_ACQUIRE);
-    PFN_vkGetDeviceBufferMemoryRequirements fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetDeviceBufferMemoryRequirements, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetDeviceBufferMemoryRequirements fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetDeviceBufferMemoryRequirements, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetDeviceBufferMemoryRequirements)port_vk_resolve_device("vkGetDeviceBufferMemoryRequirements", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2767,9 +2432,7 @@ VKAPI_ATTR void VKAPI_CALL vkGetDeviceBufferMemoryRequirements(VkDevice device, 
 VKAPI_ATTR void VKAPI_CALL vkGetDeviceBufferMemoryRequirementsKHR(VkDevice device, const VkDeviceBufferMemoryRequirements* pInfo, VkMemoryRequirements2* pMemoryRequirements) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetDeviceBufferMemoryRequirementsKHR, __ATOMIC_ACQUIRE);
-    PFN_vkGetDeviceBufferMemoryRequirementsKHR fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetDeviceBufferMemoryRequirementsKHR, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetDeviceBufferMemoryRequirementsKHR fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetDeviceBufferMemoryRequirementsKHR, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetDeviceBufferMemoryRequirementsKHR)port_vk_resolve_device("vkGetDeviceBufferMemoryRequirementsKHR", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2783,9 +2446,7 @@ VKAPI_ATTR void VKAPI_CALL vkGetDeviceBufferMemoryRequirementsKHR(VkDevice devic
 VKAPI_ATTR VkResult VKAPI_CALL vkGetDeviceFaultInfoEXT(VkDevice device, VkDeviceFaultCountsEXT* pFaultCounts, VkDeviceFaultInfoEXT* pFaultInfo) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetDeviceFaultInfoEXT, __ATOMIC_ACQUIRE);
-    PFN_vkGetDeviceFaultInfoEXT fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetDeviceFaultInfoEXT, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetDeviceFaultInfoEXT fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetDeviceFaultInfoEXT, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetDeviceFaultInfoEXT)port_vk_resolve_device("vkGetDeviceFaultInfoEXT", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2799,9 +2460,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkGetDeviceFaultInfoEXT(VkDevice device, VkDevice
 VKAPI_ATTR void VKAPI_CALL vkGetDeviceImageMemoryRequirements(VkDevice device, const VkDeviceImageMemoryRequirements* pInfo, VkMemoryRequirements2* pMemoryRequirements) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetDeviceImageMemoryRequirements, __ATOMIC_ACQUIRE);
-    PFN_vkGetDeviceImageMemoryRequirements fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetDeviceImageMemoryRequirements, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetDeviceImageMemoryRequirements fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetDeviceImageMemoryRequirements, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetDeviceImageMemoryRequirements)port_vk_resolve_device("vkGetDeviceImageMemoryRequirements", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2815,9 +2474,7 @@ VKAPI_ATTR void VKAPI_CALL vkGetDeviceImageMemoryRequirements(VkDevice device, c
 VKAPI_ATTR void VKAPI_CALL vkGetDeviceImageMemoryRequirementsKHR(VkDevice device, const VkDeviceImageMemoryRequirements* pInfo, VkMemoryRequirements2* pMemoryRequirements) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetDeviceImageMemoryRequirementsKHR, __ATOMIC_ACQUIRE);
-    PFN_vkGetDeviceImageMemoryRequirementsKHR fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetDeviceImageMemoryRequirementsKHR, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetDeviceImageMemoryRequirementsKHR fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetDeviceImageMemoryRequirementsKHR, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetDeviceImageMemoryRequirementsKHR)port_vk_resolve_device("vkGetDeviceImageMemoryRequirementsKHR", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2829,20 +2486,14 @@ VKAPI_ATTR void VKAPI_CALL vkGetDeviceImageMemoryRequirementsKHR(VkDevice device
 }
 
 VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vkGetDeviceProcAddr(VkDevice device, const char* pName) {
-    if (pName && strcmp(pName, "vkGetMemoryHostPointerPropertiesEXT") == 0) {
-        return (PFN_vkVoidFunction)&vkGetMemoryHostPointerPropertiesEXT;
-    }
-    if (pName && strcmp(pName, "vkAllocateMemory") == 0) {
-        return (PFN_vkVoidFunction)&vkAllocateMemory;
-    }
+    if (pName && strcmp(pName, "vkGetMemoryHostPointerPropertiesEXT") == 0) { return (PFN_vkVoidFunction)&vkGetMemoryHostPointerPropertiesEXT; }
+    if (pName && strcmp(pName, "vkAllocateMemory") == 0) { return (PFN_vkVoidFunction)&vkAllocateMemory; }
     PFN_vkGetDeviceProcAddr gdpa = __atomic_load_n(&g_port_vk_get_dev_proc, __ATOMIC_ACQUIRE);
     if (__builtin_expect(!gdpa, 0)) {
         VkInstance inst = __atomic_load_n(&g_port_vk_instance, __ATOMIC_ACQUIRE);
         if (inst != VK_NULL_HANDLE) {
             gdpa = (PFN_vkGetDeviceProcAddr)vk_icdGetInstanceProcAddr(inst, "vkGetDeviceProcAddr");
-            if (gdpa) {
-                __atomic_store_n(&g_port_vk_get_dev_proc, gdpa, __ATOMIC_RELEASE);
-            }
+            if (gdpa) { __atomic_store_n(&g_port_vk_get_dev_proc, gdpa, __ATOMIC_RELEASE); }
         }
     }
     return gdpa ? gdpa(device, pName) : NULL;
@@ -2851,9 +2502,7 @@ VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vkGetDeviceProcAddr(VkDevice device, co
 VKAPI_ATTR void VKAPI_CALL vkGetDeviceQueue(VkDevice device, uint32_t queueFamilyIndex, uint32_t queueIndex, VkQueue* pQueue) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetDeviceQueue, __ATOMIC_ACQUIRE);
-    PFN_vkGetDeviceQueue fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetDeviceQueue, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetDeviceQueue fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetDeviceQueue, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetDeviceQueue)port_vk_resolve_device("vkGetDeviceQueue", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2867,9 +2516,7 @@ VKAPI_ATTR void VKAPI_CALL vkGetDeviceQueue(VkDevice device, uint32_t queueFamil
 VKAPI_ATTR VkResult VKAPI_CALL vkGetDisplayModePropertiesKHR(VkPhysicalDevice physicalDevice, VkDisplayKHR display, uint32_t* pPropertyCount, VkDisplayModePropertiesKHR* pProperties) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetDisplayModePropertiesKHR, __ATOMIC_ACQUIRE);
-    PFN_vkGetDisplayModePropertiesKHR fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetDisplayModePropertiesKHR, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetDisplayModePropertiesKHR fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetDisplayModePropertiesKHR, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetDisplayModePropertiesKHR)port_vk_resolve_instance("vkGetDisplayModePropertiesKHR", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2883,9 +2530,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkGetDisplayModePropertiesKHR(VkPhysicalDevice ph
 VKAPI_ATTR VkResult VKAPI_CALL vkGetDisplayPlaneCapabilitiesKHR(VkPhysicalDevice physicalDevice, VkDisplayModeKHR mode, uint32_t planeIndex, VkDisplayPlaneCapabilitiesKHR* pCapabilities) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetDisplayPlaneCapabilitiesKHR, __ATOMIC_ACQUIRE);
-    PFN_vkGetDisplayPlaneCapabilitiesKHR fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetDisplayPlaneCapabilitiesKHR, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetDisplayPlaneCapabilitiesKHR fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetDisplayPlaneCapabilitiesKHR, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetDisplayPlaneCapabilitiesKHR)port_vk_resolve_instance("vkGetDisplayPlaneCapabilitiesKHR", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2899,9 +2544,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkGetDisplayPlaneCapabilitiesKHR(VkPhysicalDevice
 VKAPI_ATTR VkResult VKAPI_CALL vkGetDisplayPlaneSupportedDisplaysKHR(VkPhysicalDevice physicalDevice, uint32_t planeIndex, uint32_t* pDisplayCount, VkDisplayKHR* pDisplays) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetDisplayPlaneSupportedDisplaysKHR, __ATOMIC_ACQUIRE);
-    PFN_vkGetDisplayPlaneSupportedDisplaysKHR fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetDisplayPlaneSupportedDisplaysKHR, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetDisplayPlaneSupportedDisplaysKHR fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetDisplayPlaneSupportedDisplaysKHR, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetDisplayPlaneSupportedDisplaysKHR)port_vk_resolve_instance("vkGetDisplayPlaneSupportedDisplaysKHR", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2915,9 +2558,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkGetDisplayPlaneSupportedDisplaysKHR(VkPhysicalD
 VKAPI_ATTR VkResult VKAPI_CALL vkGetFenceStatus(VkDevice device, VkFence fence) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetFenceStatus, __ATOMIC_ACQUIRE);
-    PFN_vkGetFenceStatus fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetFenceStatus, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetFenceStatus fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetFenceStatus, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetFenceStatus)port_vk_resolve_device("vkGetFenceStatus", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2931,9 +2572,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkGetFenceStatus(VkDevice device, VkFence fence) 
 VKAPI_ATTR void VKAPI_CALL vkGetImageMemoryRequirements(VkDevice device, VkImage image, VkMemoryRequirements* pMemoryRequirements) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetImageMemoryRequirements, __ATOMIC_ACQUIRE);
-    PFN_vkGetImageMemoryRequirements fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetImageMemoryRequirements, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetImageMemoryRequirements fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetImageMemoryRequirements, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetImageMemoryRequirements)port_vk_resolve_device("vkGetImageMemoryRequirements", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2947,9 +2586,7 @@ VKAPI_ATTR void VKAPI_CALL vkGetImageMemoryRequirements(VkDevice device, VkImage
 VKAPI_ATTR void VKAPI_CALL vkGetImageMemoryRequirements2(VkDevice device, const VkImageMemoryRequirementsInfo2* pInfo, VkMemoryRequirements2* pMemoryRequirements) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetImageMemoryRequirements2, __ATOMIC_ACQUIRE);
-    PFN_vkGetImageMemoryRequirements2 fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetImageMemoryRequirements2, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetImageMemoryRequirements2 fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetImageMemoryRequirements2, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetImageMemoryRequirements2)port_vk_resolve_device("vkGetImageMemoryRequirements2", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2963,9 +2600,7 @@ VKAPI_ATTR void VKAPI_CALL vkGetImageMemoryRequirements2(VkDevice device, const 
 VKAPI_ATTR void VKAPI_CALL vkGetImageMemoryRequirements2KHR(VkDevice device, const VkImageMemoryRequirementsInfo2* pInfo, VkMemoryRequirements2* pMemoryRequirements) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetImageMemoryRequirements2KHR, __ATOMIC_ACQUIRE);
-    PFN_vkGetImageMemoryRequirements2KHR fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetImageMemoryRequirements2KHR, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetImageMemoryRequirements2KHR fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetImageMemoryRequirements2KHR, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetImageMemoryRequirements2KHR)port_vk_resolve_device("vkGetImageMemoryRequirements2KHR", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -2982,14 +2617,11 @@ VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vkGetInstanceProcAddr(VkInstance instan
 
 VKAPI_ATTR VkResult VKAPI_CALL vkGetMemoryHostPointerPropertiesEXT(VkDevice device, VkExternalMemoryHandleTypeFlagBits handleType, const void* pHostPointer, VkMemoryHostPointerPropertiesEXT* pMemoryHostPointerProperties) {
     if (port_ps5_mem_back_import && pHostPointer) {
-        if (!port_ps5_mem_back_import((uint64_t)(uintptr_t)pHostPointer, 0x10000ULL)) {
-            return VK_ERROR_INVALID_EXTERNAL_HANDLE;
-        }
+        if (!port_ps5_mem_back_import((uint64_t)(uintptr_t)pHostPointer, 0x10000ULL)) { return VK_ERROR_INVALID_EXTERNAL_HANDLE; }
     }
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetMemoryHostPointerPropertiesEXT, __ATOMIC_ACQUIRE);
-    PFN_vkGetMemoryHostPointerPropertiesEXT fn = (__builtin_expect(cached_gen == cur_gen, 1))
-        ? __atomic_load_n(&s_pfn_vkGetMemoryHostPointerPropertiesEXT, __ATOMIC_ACQUIRE) : NULL;
+    PFN_vkGetMemoryHostPointerPropertiesEXT fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetMemoryHostPointerPropertiesEXT, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetMemoryHostPointerPropertiesEXT)port_vk_resolve_device("vkGetMemoryHostPointerPropertiesEXT", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3003,9 +2635,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkGetMemoryHostPointerPropertiesEXT(VkDevice devi
 VKAPI_ATTR VkResult VKAPI_CALL vkGetPhysicalDeviceDisplayPlanePropertiesKHR(VkPhysicalDevice physicalDevice, uint32_t* pPropertyCount, VkDisplayPlanePropertiesKHR* pProperties) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetPhysicalDeviceDisplayPlanePropertiesKHR, __ATOMIC_ACQUIRE);
-    PFN_vkGetPhysicalDeviceDisplayPlanePropertiesKHR fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceDisplayPlanePropertiesKHR, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetPhysicalDeviceDisplayPlanePropertiesKHR fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceDisplayPlanePropertiesKHR, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetPhysicalDeviceDisplayPlanePropertiesKHR)port_vk_resolve_instance("vkGetPhysicalDeviceDisplayPlanePropertiesKHR", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3019,9 +2649,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkGetPhysicalDeviceDisplayPlanePropertiesKHR(VkPh
 VKAPI_ATTR VkResult VKAPI_CALL vkGetPhysicalDeviceDisplayPropertiesKHR(VkPhysicalDevice physicalDevice, uint32_t* pPropertyCount, VkDisplayPropertiesKHR* pProperties) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetPhysicalDeviceDisplayPropertiesKHR, __ATOMIC_ACQUIRE);
-    PFN_vkGetPhysicalDeviceDisplayPropertiesKHR fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceDisplayPropertiesKHR, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetPhysicalDeviceDisplayPropertiesKHR fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceDisplayPropertiesKHR, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetPhysicalDeviceDisplayPropertiesKHR)port_vk_resolve_instance("vkGetPhysicalDeviceDisplayPropertiesKHR", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3035,9 +2663,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkGetPhysicalDeviceDisplayPropertiesKHR(VkPhysica
 VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceFeatures(VkPhysicalDevice physicalDevice, VkPhysicalDeviceFeatures* pFeatures) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetPhysicalDeviceFeatures, __ATOMIC_ACQUIRE);
-    PFN_vkGetPhysicalDeviceFeatures fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceFeatures, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetPhysicalDeviceFeatures fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceFeatures, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetPhysicalDeviceFeatures)port_vk_resolve_instance("vkGetPhysicalDeviceFeatures", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3051,9 +2677,7 @@ VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceFeatures(VkPhysicalDevice physical
 VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceFeatures2(VkPhysicalDevice physicalDevice, VkPhysicalDeviceFeatures2* pFeatures) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetPhysicalDeviceFeatures2, __ATOMIC_ACQUIRE);
-    PFN_vkGetPhysicalDeviceFeatures2 fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceFeatures2, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetPhysicalDeviceFeatures2 fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceFeatures2, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetPhysicalDeviceFeatures2)port_vk_resolve_instance("vkGetPhysicalDeviceFeatures2", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3067,9 +2691,7 @@ VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceFeatures2(VkPhysicalDevice physica
 VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceFormatProperties(VkPhysicalDevice physicalDevice, VkFormat format, VkFormatProperties* pFormatProperties) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetPhysicalDeviceFormatProperties, __ATOMIC_ACQUIRE);
-    PFN_vkGetPhysicalDeviceFormatProperties fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceFormatProperties, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetPhysicalDeviceFormatProperties fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceFormatProperties, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetPhysicalDeviceFormatProperties)port_vk_resolve_instance("vkGetPhysicalDeviceFormatProperties", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3083,9 +2705,7 @@ VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceFormatProperties(VkPhysicalDevice 
 VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceFormatProperties2(VkPhysicalDevice physicalDevice, VkFormat format, VkFormatProperties2* pFormatProperties) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetPhysicalDeviceFormatProperties2, __ATOMIC_ACQUIRE);
-    PFN_vkGetPhysicalDeviceFormatProperties2 fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceFormatProperties2, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetPhysicalDeviceFormatProperties2 fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceFormatProperties2, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetPhysicalDeviceFormatProperties2)port_vk_resolve_instance("vkGetPhysicalDeviceFormatProperties2", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3099,9 +2719,7 @@ VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceFormatProperties2(VkPhysicalDevice
 VKAPI_ATTR VkResult VKAPI_CALL vkGetPhysicalDeviceImageFormatProperties(VkPhysicalDevice physicalDevice, VkFormat format, VkImageType type, VkImageTiling tiling, VkImageUsageFlags usage, VkImageCreateFlags flags, VkImageFormatProperties* pImageFormatProperties) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetPhysicalDeviceImageFormatProperties, __ATOMIC_ACQUIRE);
-    PFN_vkGetPhysicalDeviceImageFormatProperties fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceImageFormatProperties, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetPhysicalDeviceImageFormatProperties fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceImageFormatProperties, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetPhysicalDeviceImageFormatProperties)port_vk_resolve_instance("vkGetPhysicalDeviceImageFormatProperties", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3115,9 +2733,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkGetPhysicalDeviceImageFormatProperties(VkPhysic
 VKAPI_ATTR VkResult VKAPI_CALL vkGetPhysicalDeviceImageFormatProperties2(VkPhysicalDevice physicalDevice, const VkPhysicalDeviceImageFormatInfo2* pImageFormatInfo, VkImageFormatProperties2* pImageFormatProperties) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetPhysicalDeviceImageFormatProperties2, __ATOMIC_ACQUIRE);
-    PFN_vkGetPhysicalDeviceImageFormatProperties2 fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceImageFormatProperties2, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetPhysicalDeviceImageFormatProperties2 fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceImageFormatProperties2, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetPhysicalDeviceImageFormatProperties2)port_vk_resolve_instance("vkGetPhysicalDeviceImageFormatProperties2", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3131,9 +2747,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkGetPhysicalDeviceImageFormatProperties2(VkPhysi
 VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceMemoryProperties(VkPhysicalDevice physicalDevice, VkPhysicalDeviceMemoryProperties* pMemoryProperties) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetPhysicalDeviceMemoryProperties, __ATOMIC_ACQUIRE);
-    PFN_vkGetPhysicalDeviceMemoryProperties fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceMemoryProperties, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetPhysicalDeviceMemoryProperties fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceMemoryProperties, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetPhysicalDeviceMemoryProperties)port_vk_resolve_instance("vkGetPhysicalDeviceMemoryProperties", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3147,9 +2761,7 @@ VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceMemoryProperties(VkPhysicalDevice 
 VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceMemoryProperties2(VkPhysicalDevice physicalDevice, VkPhysicalDeviceMemoryProperties2* pMemoryProperties) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetPhysicalDeviceMemoryProperties2, __ATOMIC_ACQUIRE);
-    PFN_vkGetPhysicalDeviceMemoryProperties2 fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceMemoryProperties2, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetPhysicalDeviceMemoryProperties2 fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceMemoryProperties2, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetPhysicalDeviceMemoryProperties2)port_vk_resolve_instance("vkGetPhysicalDeviceMemoryProperties2", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3163,9 +2775,7 @@ VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceMemoryProperties2(VkPhysicalDevice
 VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceMemoryProperties2KHR(VkPhysicalDevice physicalDevice, VkPhysicalDeviceMemoryProperties2* pMemoryProperties) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetPhysicalDeviceMemoryProperties2KHR, __ATOMIC_ACQUIRE);
-    PFN_vkGetPhysicalDeviceMemoryProperties2KHR fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceMemoryProperties2KHR, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetPhysicalDeviceMemoryProperties2KHR fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceMemoryProperties2KHR, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetPhysicalDeviceMemoryProperties2KHR)port_vk_resolve_instance("vkGetPhysicalDeviceMemoryProperties2KHR", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3179,9 +2789,7 @@ VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceMemoryProperties2KHR(VkPhysicalDev
 VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceProperties(VkPhysicalDevice physicalDevice, VkPhysicalDeviceProperties* pProperties) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetPhysicalDeviceProperties, __ATOMIC_ACQUIRE);
-    PFN_vkGetPhysicalDeviceProperties fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceProperties, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetPhysicalDeviceProperties fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceProperties, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetPhysicalDeviceProperties)port_vk_resolve_instance("vkGetPhysicalDeviceProperties", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3195,9 +2803,7 @@ VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceProperties(VkPhysicalDevice physic
 VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceProperties2(VkPhysicalDevice physicalDevice, VkPhysicalDeviceProperties2* pProperties) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetPhysicalDeviceProperties2, __ATOMIC_ACQUIRE);
-    PFN_vkGetPhysicalDeviceProperties2 fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceProperties2, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetPhysicalDeviceProperties2 fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceProperties2, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetPhysicalDeviceProperties2)port_vk_resolve_instance("vkGetPhysicalDeviceProperties2", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3211,9 +2817,7 @@ VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceProperties2(VkPhysicalDevice physi
 VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceQueueFamilyProperties(VkPhysicalDevice physicalDevice, uint32_t* pQueueFamilyPropertyCount, VkQueueFamilyProperties* pQueueFamilyProperties) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetPhysicalDeviceQueueFamilyProperties, __ATOMIC_ACQUIRE);
-    PFN_vkGetPhysicalDeviceQueueFamilyProperties fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceQueueFamilyProperties, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetPhysicalDeviceQueueFamilyProperties fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceQueueFamilyProperties, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetPhysicalDeviceQueueFamilyProperties)port_vk_resolve_instance("vkGetPhysicalDeviceQueueFamilyProperties", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3227,9 +2831,7 @@ VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceQueueFamilyProperties(VkPhysicalDe
 VKAPI_ATTR VkResult VKAPI_CALL vkGetPhysicalDeviceSurfaceCapabilities2KHR(VkPhysicalDevice physicalDevice, const VkPhysicalDeviceSurfaceInfo2KHR* pSurfaceInfo, VkSurfaceCapabilities2KHR* pSurfaceCapabilities) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetPhysicalDeviceSurfaceCapabilities2KHR, __ATOMIC_ACQUIRE);
-    PFN_vkGetPhysicalDeviceSurfaceCapabilities2KHR fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceSurfaceCapabilities2KHR, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetPhysicalDeviceSurfaceCapabilities2KHR fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceSurfaceCapabilities2KHR, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetPhysicalDeviceSurfaceCapabilities2KHR)port_vk_resolve_instance("vkGetPhysicalDeviceSurfaceCapabilities2KHR", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3243,9 +2845,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkGetPhysicalDeviceSurfaceCapabilities2KHR(VkPhys
 VKAPI_ATTR VkResult VKAPI_CALL vkGetPhysicalDeviceSurfaceCapabilitiesKHR(VkPhysicalDevice physicalDevice, VkSurfaceKHR surface, VkSurfaceCapabilitiesKHR* pSurfaceCapabilities) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetPhysicalDeviceSurfaceCapabilitiesKHR, __ATOMIC_ACQUIRE);
-    PFN_vkGetPhysicalDeviceSurfaceCapabilitiesKHR fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceSurfaceCapabilitiesKHR, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetPhysicalDeviceSurfaceCapabilitiesKHR fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceSurfaceCapabilitiesKHR, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetPhysicalDeviceSurfaceCapabilitiesKHR)port_vk_resolve_instance("vkGetPhysicalDeviceSurfaceCapabilitiesKHR", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3259,9 +2859,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkGetPhysicalDeviceSurfaceCapabilitiesKHR(VkPhysi
 VKAPI_ATTR VkResult VKAPI_CALL vkGetPhysicalDeviceSurfaceFormats2KHR(VkPhysicalDevice physicalDevice, const VkPhysicalDeviceSurfaceInfo2KHR* pSurfaceInfo, uint32_t* pSurfaceFormatCount, VkSurfaceFormat2KHR* pSurfaceFormats) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetPhysicalDeviceSurfaceFormats2KHR, __ATOMIC_ACQUIRE);
-    PFN_vkGetPhysicalDeviceSurfaceFormats2KHR fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceSurfaceFormats2KHR, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetPhysicalDeviceSurfaceFormats2KHR fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceSurfaceFormats2KHR, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetPhysicalDeviceSurfaceFormats2KHR)port_vk_resolve_instance("vkGetPhysicalDeviceSurfaceFormats2KHR", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3275,9 +2873,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkGetPhysicalDeviceSurfaceFormats2KHR(VkPhysicalD
 VKAPI_ATTR VkResult VKAPI_CALL vkGetPhysicalDeviceSurfaceFormatsKHR(VkPhysicalDevice physicalDevice, VkSurfaceKHR surface, uint32_t* pSurfaceFormatCount, VkSurfaceFormatKHR* pSurfaceFormats) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetPhysicalDeviceSurfaceFormatsKHR, __ATOMIC_ACQUIRE);
-    PFN_vkGetPhysicalDeviceSurfaceFormatsKHR fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceSurfaceFormatsKHR, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetPhysicalDeviceSurfaceFormatsKHR fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceSurfaceFormatsKHR, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetPhysicalDeviceSurfaceFormatsKHR)port_vk_resolve_instance("vkGetPhysicalDeviceSurfaceFormatsKHR", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3291,9 +2887,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkGetPhysicalDeviceSurfaceFormatsKHR(VkPhysicalDe
 VKAPI_ATTR VkResult VKAPI_CALL vkGetPhysicalDeviceSurfacePresentModesKHR(VkPhysicalDevice physicalDevice, VkSurfaceKHR surface, uint32_t* pPresentModeCount, VkPresentModeKHR* pPresentModes) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetPhysicalDeviceSurfacePresentModesKHR, __ATOMIC_ACQUIRE);
-    PFN_vkGetPhysicalDeviceSurfacePresentModesKHR fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceSurfacePresentModesKHR, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetPhysicalDeviceSurfacePresentModesKHR fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceSurfacePresentModesKHR, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetPhysicalDeviceSurfacePresentModesKHR)port_vk_resolve_instance("vkGetPhysicalDeviceSurfacePresentModesKHR", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3307,9 +2901,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkGetPhysicalDeviceSurfacePresentModesKHR(VkPhysi
 VKAPI_ATTR VkResult VKAPI_CALL vkGetPhysicalDeviceSurfaceSupportKHR(VkPhysicalDevice physicalDevice, uint32_t queueFamilyIndex, VkSurfaceKHR surface, VkBool32* pSupported) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetPhysicalDeviceSurfaceSupportKHR, __ATOMIC_ACQUIRE);
-    PFN_vkGetPhysicalDeviceSurfaceSupportKHR fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceSurfaceSupportKHR, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetPhysicalDeviceSurfaceSupportKHR fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetPhysicalDeviceSurfaceSupportKHR, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetPhysicalDeviceSurfaceSupportKHR)port_vk_resolve_instance("vkGetPhysicalDeviceSurfaceSupportKHR", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3323,9 +2915,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkGetPhysicalDeviceSurfaceSupportKHR(VkPhysicalDe
 VKAPI_ATTR VkResult VKAPI_CALL vkGetPipelineCacheData(VkDevice device, VkPipelineCache pipelineCache, size_t* pDataSize, void* pData) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetPipelineCacheData, __ATOMIC_ACQUIRE);
-    PFN_vkGetPipelineCacheData fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetPipelineCacheData, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetPipelineCacheData fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetPipelineCacheData, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetPipelineCacheData)port_vk_resolve_device("vkGetPipelineCacheData", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3336,60 +2926,10 @@ VKAPI_ATTR VkResult VKAPI_CALL vkGetPipelineCacheData(VkDevice device, VkPipelin
     return fn ? fn(device, pipelineCache, pDataSize, pData) : VK_ERROR_EXTENSION_NOT_PRESENT;
 }
 
-VKAPI_ATTR VkResult VKAPI_CALL vkGetPipelineExecutableInternalRepresentationsKHR(VkDevice device, const VkPipelineExecutableInfoKHR* pExecutableInfo, uint32_t* pInternalRepresentationCount, VkPipelineExecutableInternalRepresentationKHR* pInternalRepresentations) {
-    uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
-    uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetPipelineExecutableInternalRepresentationsKHR, __ATOMIC_ACQUIRE);
-    PFN_vkGetPipelineExecutableInternalRepresentationsKHR fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetPipelineExecutableInternalRepresentationsKHR, __ATOMIC_ACQUIRE)
-                        : NULL;
-    if (__builtin_expect(!fn, 0)) {
-        fn = (PFN_vkGetPipelineExecutableInternalRepresentationsKHR)port_vk_resolve_device("vkGetPipelineExecutableInternalRepresentationsKHR", device);
-        if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
-            __atomic_store_n(&s_pfn_vkGetPipelineExecutableInternalRepresentationsKHR, fn, __ATOMIC_RELEASE);
-            __atomic_store_n(&s_gen_vkGetPipelineExecutableInternalRepresentationsKHR, cur_gen, __ATOMIC_RELEASE);
-        }
-    }
-    return fn ? fn(device, pExecutableInfo, pInternalRepresentationCount, pInternalRepresentations) : VK_ERROR_EXTENSION_NOT_PRESENT;
-}
-
-VKAPI_ATTR VkResult VKAPI_CALL vkGetPipelineExecutablePropertiesKHR(VkDevice device, const VkPipelineInfoKHR* pPipelineInfo, uint32_t* pExecutableCount, VkPipelineExecutablePropertiesKHR* pProperties) {
-    uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
-    uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetPipelineExecutablePropertiesKHR, __ATOMIC_ACQUIRE);
-    PFN_vkGetPipelineExecutablePropertiesKHR fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetPipelineExecutablePropertiesKHR, __ATOMIC_ACQUIRE)
-                        : NULL;
-    if (__builtin_expect(!fn, 0)) {
-        fn = (PFN_vkGetPipelineExecutablePropertiesKHR)port_vk_resolve_device("vkGetPipelineExecutablePropertiesKHR", device);
-        if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
-            __atomic_store_n(&s_pfn_vkGetPipelineExecutablePropertiesKHR, fn, __ATOMIC_RELEASE);
-            __atomic_store_n(&s_gen_vkGetPipelineExecutablePropertiesKHR, cur_gen, __ATOMIC_RELEASE);
-        }
-    }
-    return fn ? fn(device, pPipelineInfo, pExecutableCount, pProperties) : VK_ERROR_EXTENSION_NOT_PRESENT;
-}
-
-VKAPI_ATTR VkResult VKAPI_CALL vkGetPipelineExecutableStatisticsKHR(VkDevice device, const VkPipelineExecutableInfoKHR* pExecutableInfo, uint32_t* pStatisticCount, VkPipelineExecutableStatisticKHR* pStatistics) {
-    uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
-    uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetPipelineExecutableStatisticsKHR, __ATOMIC_ACQUIRE);
-    PFN_vkGetPipelineExecutableStatisticsKHR fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetPipelineExecutableStatisticsKHR, __ATOMIC_ACQUIRE)
-                        : NULL;
-    if (__builtin_expect(!fn, 0)) {
-        fn = (PFN_vkGetPipelineExecutableStatisticsKHR)port_vk_resolve_device("vkGetPipelineExecutableStatisticsKHR", device);
-        if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
-            __atomic_store_n(&s_pfn_vkGetPipelineExecutableStatisticsKHR, fn, __ATOMIC_RELEASE);
-            __atomic_store_n(&s_gen_vkGetPipelineExecutableStatisticsKHR, cur_gen, __ATOMIC_RELEASE);
-        }
-    }
-    return fn ? fn(device, pExecutableInfo, pStatisticCount, pStatistics) : VK_ERROR_EXTENSION_NOT_PRESENT;
-}
-
 VKAPI_ATTR VkResult VKAPI_CALL vkGetQueryPoolResults(VkDevice device, VkQueryPool queryPool, uint32_t firstQuery, uint32_t queryCount, size_t dataSize, void* pData, VkDeviceSize stride, VkQueryResultFlags flags) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetQueryPoolResults, __ATOMIC_ACQUIRE);
-    PFN_vkGetQueryPoolResults fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetQueryPoolResults, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetQueryPoolResults fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetQueryPoolResults, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetQueryPoolResults)port_vk_resolve_device("vkGetQueryPoolResults", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3400,44 +2940,10 @@ VKAPI_ATTR VkResult VKAPI_CALL vkGetQueryPoolResults(VkDevice device, VkQueryPoo
     return fn ? fn(device, queryPool, firstQuery, queryCount, dataSize, pData, stride, flags) : VK_ERROR_EXTENSION_NOT_PRESENT;
 }
 
-VKAPI_ATTR void VKAPI_CALL vkGetQueueCheckpointData2NV(VkQueue queue, uint32_t* pCheckpointDataCount, VkCheckpointData2NV* pCheckpointData) {
-    uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
-    uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetQueueCheckpointData2NV, __ATOMIC_ACQUIRE);
-    PFN_vkGetQueueCheckpointData2NV fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetQueueCheckpointData2NV, __ATOMIC_ACQUIRE)
-                        : NULL;
-    if (__builtin_expect(!fn, 0)) {
-        fn = (PFN_vkGetQueueCheckpointData2NV)port_vk_resolve_device("vkGetQueueCheckpointData2NV", VK_NULL_HANDLE);
-        if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
-            __atomic_store_n(&s_pfn_vkGetQueueCheckpointData2NV, fn, __ATOMIC_RELEASE);
-            __atomic_store_n(&s_gen_vkGetQueueCheckpointData2NV, cur_gen, __ATOMIC_RELEASE);
-        }
-    }
-    if (fn) { fn(queue, pCheckpointDataCount, pCheckpointData); }
-}
-
-VKAPI_ATTR void VKAPI_CALL vkGetQueueCheckpointDataNV(VkQueue queue, uint32_t* pCheckpointDataCount, VkCheckpointDataNV* pCheckpointData) {
-    uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
-    uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetQueueCheckpointDataNV, __ATOMIC_ACQUIRE);
-    PFN_vkGetQueueCheckpointDataNV fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetQueueCheckpointDataNV, __ATOMIC_ACQUIRE)
-                        : NULL;
-    if (__builtin_expect(!fn, 0)) {
-        fn = (PFN_vkGetQueueCheckpointDataNV)port_vk_resolve_device("vkGetQueueCheckpointDataNV", VK_NULL_HANDLE);
-        if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
-            __atomic_store_n(&s_pfn_vkGetQueueCheckpointDataNV, fn, __ATOMIC_RELEASE);
-            __atomic_store_n(&s_gen_vkGetQueueCheckpointDataNV, cur_gen, __ATOMIC_RELEASE);
-        }
-    }
-    if (fn) { fn(queue, pCheckpointDataCount, pCheckpointData); }
-}
-
 VKAPI_ATTR VkResult VKAPI_CALL vkGetSemaphoreCounterValue(VkDevice device, VkSemaphore semaphore, uint64_t* pValue) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetSemaphoreCounterValue, __ATOMIC_ACQUIRE);
-    PFN_vkGetSemaphoreCounterValue fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetSemaphoreCounterValue, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetSemaphoreCounterValue fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetSemaphoreCounterValue, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetSemaphoreCounterValue)port_vk_resolve_device("vkGetSemaphoreCounterValue", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3451,9 +2957,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkGetSemaphoreCounterValue(VkDevice device, VkSem
 VKAPI_ATTR VkResult VKAPI_CALL vkGetSwapchainImagesKHR(VkDevice device, VkSwapchainKHR swapchain, uint32_t* pSwapchainImageCount, VkImage* pSwapchainImages) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkGetSwapchainImagesKHR, __ATOMIC_ACQUIRE);
-    PFN_vkGetSwapchainImagesKHR fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkGetSwapchainImagesKHR, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkGetSwapchainImagesKHR fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkGetSwapchainImagesKHR, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkGetSwapchainImagesKHR)port_vk_resolve_device("vkGetSwapchainImagesKHR", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3467,9 +2971,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkGetSwapchainImagesKHR(VkDevice device, VkSwapch
 VKAPI_ATTR VkResult VKAPI_CALL vkInvalidateMappedMemoryRanges(VkDevice device, uint32_t memoryRangeCount, const VkMappedMemoryRange* pMemoryRanges) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkInvalidateMappedMemoryRanges, __ATOMIC_ACQUIRE);
-    PFN_vkInvalidateMappedMemoryRanges fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkInvalidateMappedMemoryRanges, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkInvalidateMappedMemoryRanges fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkInvalidateMappedMemoryRanges, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkInvalidateMappedMemoryRanges)port_vk_resolve_device("vkInvalidateMappedMemoryRanges", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3483,9 +2985,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkInvalidateMappedMemoryRanges(VkDevice device, u
 VKAPI_ATTR VkResult VKAPI_CALL vkMapMemory(VkDevice device, VkDeviceMemory memory, VkDeviceSize offset, VkDeviceSize size, VkMemoryMapFlags flags, void** ppData) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkMapMemory, __ATOMIC_ACQUIRE);
-    PFN_vkMapMemory fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkMapMemory, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkMapMemory fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkMapMemory, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkMapMemory)port_vk_resolve_device("vkMapMemory", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3499,9 +2999,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkMapMemory(VkDevice device, VkDeviceMemory memor
 VKAPI_ATTR VkResult VKAPI_CALL vkQueuePresentKHR(VkQueue queue, const VkPresentInfoKHR* pPresentInfo) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkQueuePresentKHR, __ATOMIC_ACQUIRE);
-    PFN_vkQueuePresentKHR fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                                   ? __atomic_load_n(&s_pfn_vkQueuePresentKHR, __ATOMIC_ACQUIRE)
-                                   : NULL;
+    PFN_vkQueuePresentKHR fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkQueuePresentKHR, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkQueuePresentKHR)port_vk_resolve_device("vkQueuePresentKHR", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3519,9 +3017,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkQueuePresentKHR(VkQueue queue, const VkPresentI
 VKAPI_ATTR VkResult VKAPI_CALL vkQueueSubmit(VkQueue queue, uint32_t submitCount, const VkSubmitInfo* pSubmits, VkFence fence) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkQueueSubmit, __ATOMIC_ACQUIRE);
-    PFN_vkQueueSubmit fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkQueueSubmit, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkQueueSubmit fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkQueueSubmit, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkQueueSubmit)port_vk_resolve_device("vkQueueSubmit", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3535,9 +3031,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkQueueSubmit(VkQueue queue, uint32_t submitCount
 VKAPI_ATTR VkResult VKAPI_CALL vkQueueSubmit2(VkQueue queue, uint32_t submitCount, const VkSubmitInfo2* pSubmits, VkFence fence) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkQueueSubmit2, __ATOMIC_ACQUIRE);
-    PFN_vkQueueSubmit2 fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkQueueSubmit2, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkQueueSubmit2 fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkQueueSubmit2, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkQueueSubmit2)port_vk_resolve_device("vkQueueSubmit2", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3551,9 +3045,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkQueueSubmit2(VkQueue queue, uint32_t submitCoun
 VKAPI_ATTR VkResult VKAPI_CALL vkQueueWaitIdle(VkQueue queue) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkQueueWaitIdle, __ATOMIC_ACQUIRE);
-    PFN_vkQueueWaitIdle fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkQueueWaitIdle, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkQueueWaitIdle fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkQueueWaitIdle, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkQueueWaitIdle)port_vk_resolve_device("vkQueueWaitIdle", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3567,9 +3059,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkQueueWaitIdle(VkQueue queue) {
 VKAPI_ATTR VkResult VKAPI_CALL vkResetCommandBuffer(VkCommandBuffer commandBuffer, VkCommandBufferResetFlags flags) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkResetCommandBuffer, __ATOMIC_ACQUIRE);
-    PFN_vkResetCommandBuffer fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkResetCommandBuffer, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkResetCommandBuffer fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkResetCommandBuffer, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkResetCommandBuffer)port_vk_resolve_device("vkResetCommandBuffer", VK_NULL_HANDLE);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3583,9 +3073,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkResetCommandBuffer(VkCommandBuffer commandBuffe
 VKAPI_ATTR VkResult VKAPI_CALL vkResetCommandPool(VkDevice device, VkCommandPool commandPool, VkCommandPoolResetFlags flags) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkResetCommandPool, __ATOMIC_ACQUIRE);
-    PFN_vkResetCommandPool fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkResetCommandPool, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkResetCommandPool fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkResetCommandPool, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkResetCommandPool)port_vk_resolve_device("vkResetCommandPool", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3599,9 +3087,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkResetCommandPool(VkDevice device, VkCommandPool
 VKAPI_ATTR VkResult VKAPI_CALL vkResetDescriptorPool(VkDevice device, VkDescriptorPool descriptorPool, VkDescriptorPoolResetFlags flags) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkResetDescriptorPool, __ATOMIC_ACQUIRE);
-    PFN_vkResetDescriptorPool fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkResetDescriptorPool, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkResetDescriptorPool fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkResetDescriptorPool, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkResetDescriptorPool)port_vk_resolve_device("vkResetDescriptorPool", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3615,9 +3101,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkResetDescriptorPool(VkDevice device, VkDescript
 VKAPI_ATTR VkResult VKAPI_CALL vkResetFences(VkDevice device, uint32_t fenceCount, const VkFence* pFences) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkResetFences, __ATOMIC_ACQUIRE);
-    PFN_vkResetFences fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkResetFences, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkResetFences fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkResetFences, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkResetFences)port_vk_resolve_device("vkResetFences", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3631,9 +3115,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkResetFences(VkDevice device, uint32_t fenceCoun
 VKAPI_ATTR void VKAPI_CALL vkResetQueryPool(VkDevice device, VkQueryPool queryPool, uint32_t firstQuery, uint32_t queryCount) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkResetQueryPool, __ATOMIC_ACQUIRE);
-    PFN_vkResetQueryPool fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkResetQueryPool, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkResetQueryPool fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkResetQueryPool, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkResetQueryPool)port_vk_resolve_device("vkResetQueryPool", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3647,9 +3129,7 @@ VKAPI_ATTR void VKAPI_CALL vkResetQueryPool(VkDevice device, VkQueryPool queryPo
 VKAPI_ATTR void VKAPI_CALL vkSetHdrMetadataEXT(VkDevice device, uint32_t swapchainCount, const VkSwapchainKHR* pSwapchains, const VkHdrMetadataEXT* pMetadata) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkSetHdrMetadataEXT, __ATOMIC_ACQUIRE);
-    PFN_vkSetHdrMetadataEXT fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkSetHdrMetadataEXT, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkSetHdrMetadataEXT fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkSetHdrMetadataEXT, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkSetHdrMetadataEXT)port_vk_resolve_device("vkSetHdrMetadataEXT", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3663,9 +3143,7 @@ VKAPI_ATTR void VKAPI_CALL vkSetHdrMetadataEXT(VkDevice device, uint32_t swapcha
 VKAPI_ATTR VkResult VKAPI_CALL vkSignalSemaphore(VkDevice device, const VkSemaphoreSignalInfo* pSignalInfo) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkSignalSemaphore, __ATOMIC_ACQUIRE);
-    PFN_vkSignalSemaphore fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkSignalSemaphore, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkSignalSemaphore fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkSignalSemaphore, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkSignalSemaphore)port_vk_resolve_device("vkSignalSemaphore", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3679,9 +3157,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkSignalSemaphore(VkDevice device, const VkSemaph
 VKAPI_ATTR void VKAPI_CALL vkUnmapMemory(VkDevice device, VkDeviceMemory memory) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkUnmapMemory, __ATOMIC_ACQUIRE);
-    PFN_vkUnmapMemory fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkUnmapMemory, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkUnmapMemory fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkUnmapMemory, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkUnmapMemory)port_vk_resolve_device("vkUnmapMemory", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3695,9 +3171,7 @@ VKAPI_ATTR void VKAPI_CALL vkUnmapMemory(VkDevice device, VkDeviceMemory memory)
 VKAPI_ATTR void VKAPI_CALL vkUpdateDescriptorSetWithTemplate(VkDevice device, VkDescriptorSet descriptorSet, VkDescriptorUpdateTemplate descriptorUpdateTemplate, const void* pData) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkUpdateDescriptorSetWithTemplate, __ATOMIC_ACQUIRE);
-    PFN_vkUpdateDescriptorSetWithTemplate fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkUpdateDescriptorSetWithTemplate, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkUpdateDescriptorSetWithTemplate fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkUpdateDescriptorSetWithTemplate, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkUpdateDescriptorSetWithTemplate)port_vk_resolve_device("vkUpdateDescriptorSetWithTemplate", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3711,9 +3185,7 @@ VKAPI_ATTR void VKAPI_CALL vkUpdateDescriptorSetWithTemplate(VkDevice device, Vk
 VKAPI_ATTR void VKAPI_CALL vkUpdateDescriptorSets(VkDevice device, uint32_t descriptorWriteCount, const VkWriteDescriptorSet* pDescriptorWrites, uint32_t descriptorCopyCount, const VkCopyDescriptorSet* pDescriptorCopies) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkUpdateDescriptorSets, __ATOMIC_ACQUIRE);
-    PFN_vkUpdateDescriptorSets fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkUpdateDescriptorSets, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkUpdateDescriptorSets fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkUpdateDescriptorSets, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkUpdateDescriptorSets)port_vk_resolve_device("vkUpdateDescriptorSets", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3727,9 +3199,7 @@ VKAPI_ATTR void VKAPI_CALL vkUpdateDescriptorSets(VkDevice device, uint32_t desc
 VKAPI_ATTR VkResult VKAPI_CALL vkWaitForFences(VkDevice device, uint32_t fenceCount, const VkFence* pFences, VkBool32 waitAll, uint64_t timeout) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkWaitForFences, __ATOMIC_ACQUIRE);
-    PFN_vkWaitForFences fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkWaitForFences, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkWaitForFences fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkWaitForFences, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkWaitForFences)port_vk_resolve_device("vkWaitForFences", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {
@@ -3743,9 +3213,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkWaitForFences(VkDevice device, uint32_t fenceCo
 VKAPI_ATTR VkResult VKAPI_CALL vkWaitSemaphores(VkDevice device, const VkSemaphoreWaitInfo* pWaitInfo, uint64_t timeout) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkWaitSemaphores, __ATOMIC_ACQUIRE);
-    PFN_vkWaitSemaphores fn = (__builtin_expect(cached_gen == cur_gen, 1))
-                        ? __atomic_load_n(&s_pfn_vkWaitSemaphores, __ATOMIC_ACQUIRE)
-                        : NULL;
+    PFN_vkWaitSemaphores fn = (__builtin_expect(cached_gen == cur_gen, 1)) ? __atomic_load_n(&s_pfn_vkWaitSemaphores, __ATOMIC_ACQUIRE) : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkWaitSemaphores)port_vk_resolve_device("vkWaitSemaphores", device);
         if (fn && __atomic_load_n(&g_port_vk_dev_gen, __ATOMIC_ACQUIRE) == cur_gen) {

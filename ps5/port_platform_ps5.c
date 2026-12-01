@@ -30,6 +30,7 @@
 #include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/time.h>
 #include <sys/types.h>
 #include <sys/umtx.h>
@@ -38,6 +39,7 @@
 #include <unistd.h>
 
 /* ---- PS5 libkernel / UserService / SystemService / RADV declarations ---- */
+uint64_t plat_self_cpu_ns(void);
 extern int32_t sceKernelUsleep(uint32_t microseconds);
 extern int32_t sceKernelClockGettime(clockid_t clock_id, struct timespec *tp);
 extern int32_t scePthreadGetprio(pthread_t thread, int *prio);
@@ -436,9 +438,12 @@ void port_ps5_init_platform(void) {
         }
 
         /* PS5 RADV NAVI21 supports VK_EXT_external_memory_host zero-copy UMA import
-         * (UMA_ZERO_COPY_OK). Default PORT_SHADOW=0 unless explicitly overridden to avoid
-         * duplicating CPU-visible pools and copying tens of GiB/s in vk_mem_shadow_sync(). */
+         * (UMA_ZERO_COPY_OK). Default SHADOW=0, GPL=0, VRAM_HEADROOM=0, SOURCE_COMPRESS=1
+         * unless explicitly overridden to stay comfortably inside 12 GiB DMEM. */
         (void)setenv(PORT_ENV_PREFIX "_SHADOW", "0", 0);
+        (void)setenv(PORT_ENV_PREFIX "_GPL", "0", 0);
+        (void)setenv(PORT_ENV_PREFIX "_VRAM_HEADROOM", "0", 0);
+        (void)setenv(PORT_ENV_PREFIX "_SOURCE_COMPRESS", "1", 0);
 
         uint64_t now = plat_now_ns();
         __atomic_store_n(&g_start_ns, now ? now : 1ULL, __ATOMIC_RELEASE);
@@ -1841,6 +1846,28 @@ int plat_fs_kind(const char *path) {
     if (S_ISLNK(st.st_mode)) return PLAT_FS_LINK;
     if (S_ISDIR(st.st_mode)) return PLAT_FS_DIR;
     return PLAT_FS_FILE;
+}
+
+int plat_fs_space(const char *path, uint64_t *total, uint64_t *available) {
+    if (!path || !*path || !total || !available) {
+        return PLAT_FS_ERROR;
+    }
+    char norm[PLAT_PATH_MAX];
+    normalize_path(path, norm, sizeof(norm));
+    struct statvfs s;
+    if (statvfs(norm, &s) != 0) {
+        /* PS5 sandbox may reject statvfs() on some paths; report generous fallback for saves. */
+        *total = 64ULL << 30;
+        *available = 16ULL << 30;
+        return PLAT_FS_OK;
+    }
+    uint64_t unit = (uint64_t)(s.f_frsize ? s.f_frsize : s.f_bsize);
+    if (!unit || (uint64_t)s.f_blocks > UINT64_MAX / unit || (uint64_t)s.f_bavail > UINT64_MAX / unit) {
+        return PLAT_FS_ERROR;
+    }
+    *total = (uint64_t)s.f_blocks * unit;
+    *available = (uint64_t)s.f_bavail * unit;
+    return PLAT_FS_OK;
 }
 
 int plat_fs_mkdir(const char *path) {
