@@ -1401,6 +1401,9 @@ int plat_file_exists(const char *path) {
     if (!path || !*path) {
         return 0;
     }
+    if (strncmp(path, "listen://", 9) == 0 || strncmp(path, "tcp://", 6) == 0) {
+        return 1;
+    }
     char norm[PLAT_PATH_MAX];
     normalize_path(path, norm, sizeof(norm));
     struct stat st;
@@ -1420,6 +1423,10 @@ int plat_dir_exists(const char *path) {
 int plat_full_path(const char *path, char *out, size_t cap) {
     if (!path || !out || cap == 0) {
         return 0;
+    }
+    if (strncmp(path, "listen://", 9) == 0 || strncmp(path, "tcp://", 6) == 0) {
+        int n = snprintf(out, cap, "%s", path);
+        return (n >= 0 && (size_t)n < cap) ? 1 : 0;
     }
     char norm[PLAT_PATH_MAX];
     normalize_path(path, norm, sizeof(norm));
@@ -2425,16 +2432,22 @@ static int g_xlate_listen_port = 0;
 
 PlatChild *plat_child_start(const char *exe, const char *arg, uint32_t *err) {
     if (exe && *exe) {
-        int fd = open(exe, O_RDONLY);
-        if (fd >= 0) {
-            char spec[128];
-            ssize_t n = read(fd, spec, sizeof(spec) - 1u);
-            (void)close(fd);
-            if (n > 6) {
-                spec[n] = '\0';
-                while (n > 0 && (spec[n - 1] == '\n' || spec[n - 1] == '\r' || spec[n - 1] == ' ')) {
-                    spec[--n] = '\0';
-                }
+        char spec[128];
+        ssize_t n = 0;
+        if (strncmp(exe, "listen://", 9) == 0 || strncmp(exe, "tcp://", 6) == 0) {
+            n = snprintf(spec, sizeof(spec), "%s", exe);
+        } else {
+            int fd = open(exe, O_RDONLY);
+            if (fd >= 0) {
+                n = read(fd, spec, sizeof(spec) - 1u);
+                (void)close(fd);
+            }
+        }
+        if (n > 6) {
+            spec[n] = '\0';
+            while (n > 0 && (spec[n - 1] == '\n' || spec[n - 1] == '\r' || spec[n - 1] == ' ')) {
+                spec[--n] = '\0';
+            }
                 if (strncmp(spec, "listen://", 9) == 0) {
                     int port = atoi(spec + 9);
                     if (port > 0 && port < 65536) {
@@ -2545,7 +2558,6 @@ PlatChild *plat_child_start(const char *exe, const char *arg, uint32_t *err) {
                 }
             }
         }
-    }
     char msg[256];
     snprintf(
         msg, sizeof(msg),
