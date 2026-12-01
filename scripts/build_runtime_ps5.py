@@ -67,6 +67,9 @@ FOREIGN_FILES = frozenset(
         "switch2_bluez.c",
         "switch2_win.c",
         "renhdrum_recomp_bridge.c",
+        "menu.cpp",
+        "binds_page.cpp",
+        "option_rows.cpp",
     }
 )
 
@@ -329,6 +332,7 @@ def collect_sources(
                 PS5_DIR / "port_video_ps5.c",
                 PS5_DIR / "port_sdl_shim.c",
                 PS5_DIR / "port_fg_bridge.c",
+                PS5_DIR / "hwai_menu_ps5.cpp",
             ]
         )
     ps5_sources.append(PS5_DIR / "port_headless_stubs.c")

@@ -15,7 +15,6 @@ LEGACY_TOKENS: tuple[str, ...] = (
     "o" "ot",
     "l" "ongshot",
     "t" "otk",
-    "hy" "rule",
     "dk" "b",
     "ban" "anza",
     "orbi" "tals",
