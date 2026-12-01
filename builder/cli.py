@@ -571,19 +571,20 @@ def run_build_pipeline(
     generate_port_artwork(title_dir / "sce_sys", options=artwork_options)
     generate_ps5_home_dds(title_dir / "sce_sys", options=artwork_options)
 
-    prompts_script = PROJECT_ROOT / "scripts" / "ps_prompts.py"
+    prompts_script = PROJECT_ROOT / "scripts" / "ktgl_ps_prompts.py"
     if include_prompts and prompts_script.is_file():
-        prompts_cmd = [
-            sys.executable,
-            str(prompts_script),
-            "--romfs-dir",
-            str(effective_game_dir),
-            "--out-dir",
-            str(resolved_prompts_dir),
-            "--layout",
-            prompts_layout,
-        ]
-        _run_logged(prompts_cmd, cwd=sub_cwd, env=env, log_cb=log_cb)
+        ps_layout = "nintendo" if prompts_layout == "nintendo" else "ps5"
+        romfs_sources: list[Path] = []
+        if update_dir is not None and (update_dir / "romfs").is_dir():
+            romfs_sources.append(update_dir / "romfs")
+        if (effective_game_dir / "romfs").is_dir():
+            romfs_sources.append(effective_game_dir / "romfs")
+        if romfs_sources:
+            prompts_cmd = [sys.executable, str(prompts_script)]
+            for rsrc in romfs_sources:
+                prompts_cmd.extend(["--romfs", str(rsrc)])
+            prompts_cmd.extend(["--out", str(title_dir / "mods"), "--layout", ps_layout])
+            _run_logged(prompts_cmd, cwd=sub_cwd, env=env, log_cb=log_cb)
 
     return title_dir / "eboot.bin"
 

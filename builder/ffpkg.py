@@ -145,6 +145,11 @@ def build_ffpkg(
                 _link_or_copy(pack, stage_dir / "shader-cache" / "shader-cache.pack")
                 log(f"[ffpkg] Bundled offline shader pack: {pack.name} ({pack.stat().st_size / (1024**2):.1f} MiB)")
 
+        mods_src = eboot_dir / "mods"
+        if (mods_src / "manifest.tsv").is_file():
+            n_mods = _link_or_copy_tree(mods_src, stage_dir / "mods")
+            log(f"[ffpkg] Bundled RomFS overlay mods/ ({n_mods} files, DualSense prompts)")
+
         log(f"[ffpkg] Staged exefs ({n_ex} files) + {romfs_desc}. Packing UFS2 image {out_path.name} ...")
         tmp_out = out_path.with_suffix(".ffpkg.tmp")
         tmp_out.unlink(missing_ok=True)
