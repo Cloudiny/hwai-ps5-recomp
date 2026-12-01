@@ -6,16 +6,16 @@
 INCLUDE ps5-pie.ld
 
 SECTIONS {
-    port_ovr : {
-        PROVIDE_HIDDEN(__start_port_ovr = .);
-        KEEP(*(port_ovr .port_ovr))
-        PROVIDE_HIDDEN(__stop_port_ovr = .);
+    totk_ovr : {
+        PROVIDE_HIDDEN(__start_totk_ovr = .);
+        KEEP(*(totk_ovr .totk_ovr))
+        PROVIDE_HIDDEN(__stop_totk_ovr = .);
     } : data
 
-    port_obs : {
-        PROVIDE_HIDDEN(__start_port_obs = .);
-        KEEP(*(port_obs .port_obs))
-        PROVIDE_HIDDEN(__stop_port_obs = .);
+    totk_obs : {
+        PROVIDE_HIDDEN(__start_totk_obs = .);
+        KEEP(*(totk_obs .totk_obs))
+        PROVIDE_HIDDEN(__stop_totk_obs = .);
     } : data
 } INSERT AFTER .data;
 
