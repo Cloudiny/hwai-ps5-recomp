@@ -113,7 +113,7 @@ def generate_ps5_ini(
         "console = 0",
         f"window_size = {res}",
         f"output_res = {res}",
-        "scene_res = auto",
+        f"scene_res = {res}",
         "upscaler = fsr3",
         "dlss_mode = quality",
         "window_filter = fsr1",

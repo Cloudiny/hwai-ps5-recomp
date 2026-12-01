@@ -675,6 +675,14 @@ int plat_mem_reserve(uint64_t addr, uint64_t n, int watch) {
     __atomic_store_n(&g_range_count, cur_n + 1, __ATOMIC_RELEASE);
     vm_unlock();
 
+    {
+        char rmsg[160];
+        snprintf(rmsg, sizeof(rmsg), "[" PORT_DATA_SLUG "] vm: reserved [0x%llx, 0x%llx) (%.2f GiB, watch=%d)\n",
+                 (unsigned long long)aligned_addr, (unsigned long long)(aligned_addr + aligned_size),
+                 (double)aligned_size / (1024.0 * 1024.0 * 1024.0), watch ? 1 : 0);
+        port_ps5_klog(rmsg);
+    }
+
     install_fault_handlers();
     return 1;
 }
@@ -1071,6 +1079,7 @@ int plat_mem_access_hook(int (*fn)(uint64_t addr)) {
 }
 
 void plat_mem_fault_hook(int (*fn)(uint64_t addr)) {
+    port_ps5_klog("[" PORT_DATA_SLUG "] milestone: plat_mem_fault_hook\n");
     __atomic_store_n(&g_fault_hook, fn, __ATOMIC_RELEASE);
     install_fault_handlers();
 }
@@ -1104,6 +1113,7 @@ uint32_t plat_mem_lazy_failure(uint64_t *addr) {
 }
 
 void plat_crash_hook(void (*fn)(const PlatCrash *c)) {
+    port_ps5_klog("[" PORT_DATA_SLUG "] milestone: plat_crash_hook\n");
     __atomic_store_n(&g_crash_hook, fn, __ATOMIC_RELEASE);
     install_fault_handlers();
 }

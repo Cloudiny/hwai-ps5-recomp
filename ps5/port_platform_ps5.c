@@ -425,8 +425,13 @@ void port_ps5_init_platform(void) {
     }
     int32_t exp = 0;
     if (__atomic_compare_exchange_n(&g_plat_init_state, &exp, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) {
-        (void)ps5_klog_capture_stderr("[" PORT_DATA_SLUG "] ");
         ps5_open_log_file_once();
+        if (g_log_fd >= 0) {
+            (void)dup2(g_log_fd, STDERR_FILENO);
+            setvbuf(stderr, NULL, _IONBF, 0);
+        } else {
+            (void)ps5_klog_capture_stderr("[" PORT_DATA_SLUG "] ");
+        }
         (void)sceSystemServiceHideSplashScreen();
         ps5_init_tsc_once();
         ps5_probe_topology_once();
@@ -438,21 +443,32 @@ void port_ps5_init_platform(void) {
         }
 
         /* PS5 RADV NAVI21 supports VK_EXT_external_memory_host zero-copy UMA import
-         * (UMA_ZERO_COPY_OK). Default SHADOW=0, GPL=0, VRAM_HEADROOM=0, SOURCE_COMPRESS=1
-         * unless explicitly overridden to stay comfortably inside 12 GiB DMEM. */
+         * (UMA_ZERO_COPY_OK). Default SHADOW=0, GPL=0, VRAM_HEADROOM=0, SOURCE_COMPRESS=1,
+         * plus HWAoI play_defaults() env vars so the game boots directly without CLI flags. */
         (void)setenv(PORT_ENV_PREFIX "_SHADOW", "0", 0);
         (void)setenv(PORT_ENV_PREFIX "_GPL", "0", 0);
         (void)setenv(PORT_ENV_PREFIX "_VRAM_HEADROOM", "0", 0);
         (void)setenv(PORT_ENV_PREFIX "_SOURCE_COMPRESS", "1", 0);
+        (void)setenv(PORT_ENV_PREFIX "_PROGRESS", "1", 0);
+        (void)setenv(PORT_ENV_PREFIX "_GSV_LOCAL_FRAME_POLICY", "1", 0);
+        (void)setenv(PORT_ENV_PREFIX "_POOL_BACKPRESSURE", "1", 0);
+        (void)setenv(PORT_ENV_PREFIX "_IR_BANKS", "1", 0);
+        (void)setenv(PORT_ENV_PREFIX "_PIPE_SKIP", "strict", 0);
 
         uint64_t now = plat_now_ns();
         __atomic_store_n(&g_start_ns, now ? now : 1ULL, __ATOMIC_RELEASE);
         __atomic_store_n(&g_plat_init_state, 2, __ATOMIC_RELEASE);
+        port_ps5_klog("[" PORT_DATA_SLUG "] port_ps5_init_platform() complete\n");
     } else {
         while (__atomic_load_n(&g_plat_init_state, __ATOMIC_ACQUIRE) != 2) {
             plat_pause();
         }
     }
+}
+
+__attribute__((constructor))
+static void port_ps5_early_ctor(void) {
+    port_ps5_init_platform();
 }
 
 /* ---- Threads ---- */
@@ -1666,6 +1682,11 @@ PlatAppend *plat_append_open(const char *path) {
     char norm[PLAT_PATH_MAX];
     normalize_path(path, norm, sizeof(norm));
     int fd = open(norm, O_WRONLY | O_CREAT | O_TRUNC | O_APPEND | O_CLOEXEC, 0666);
+    {
+        char amsg[320];
+        snprintf(amsg, sizeof(amsg), "[" PORT_DATA_SLUG "] plat_append_open(%s) -> fd=%d errno=%d\n", norm, fd, fd < 0 ? errno : 0);
+        port_ps5_klog(amsg);
+    }
     if (fd < 0) {
         return NULL;
     }
@@ -2218,6 +2239,7 @@ int plat_os_version(char *out, size_t cap) {
 }
 
 int plat_stderr_path(char *out, size_t cap) {
+    port_ps5_klog("[" PORT_DATA_SLUG "] milestone: plat_stderr_path (log_open)\n");
     /* On PS5 stderr is piped to klog, not redirected to a regular file.
      * Returning 0 lets runtime/main.c:log_open() create and rotate
      * /data/port-ps5/logs/port.log for all rt_log/rt_fatal/crash_handler output. */
