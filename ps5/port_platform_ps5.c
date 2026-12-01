@@ -2419,6 +2419,10 @@ static int xlate_write_file(const char *path, const void *data, size_t n) {
     return ok;
 }
 
+static pthread_mutex_t g_xlate_listen_mu = PTHREAD_MUTEX_INITIALIZER;
+static int g_xlate_listen_fd = -1;
+static int g_xlate_listen_port = 0;
+
 PlatChild *plat_child_start(const char *exe, const char *arg, uint32_t *err) {
     if (exe && *exe) {
         int fd = open(exe, O_RDONLY);
@@ -2431,7 +2435,59 @@ PlatChild *plat_child_start(const char *exe, const char *arg, uint32_t *err) {
                 while (n > 0 && (spec[n - 1] == '\n' || spec[n - 1] == '\r' || spec[n - 1] == ' ')) {
                     spec[--n] = '\0';
                 }
-                if (strncmp(spec, "tcp://", 6) == 0) {
+                if (strncmp(spec, "listen://", 9) == 0) {
+                    int port = atoi(spec + 9);
+                    if (port > 0 && port < 65536) {
+                        pthread_mutex_lock(&g_xlate_listen_mu);
+                        if (g_xlate_listen_fd < 0 || g_xlate_listen_port != port) {
+                            if (g_xlate_listen_fd >= 0) {
+                                (void)close(g_xlate_listen_fd);
+                                g_xlate_listen_fd = -1;
+                            }
+                            int lfd = socket(AF_INET, SOCK_STREAM, 0);
+                            if (lfd >= 0) {
+                                int one = 1;
+                                (void)setsockopt(lfd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+                                struct sockaddr_in lsa;
+                                memset(&lsa, 0, sizeof(lsa));
+                                lsa.sin_len = (uint8_t)sizeof(lsa);
+                                lsa.sin_family = AF_INET;
+                                lsa.sin_addr.s_addr = htonl(INADDR_ANY);
+                                lsa.sin_port = htons((uint16_t)port);
+                                if (bind(lfd, (const struct sockaddr *)&lsa, sizeof(lsa)) == 0 && listen(lfd, 8) == 0) {
+                                    struct timeval tv = {10, 0};
+                                    (void)setsockopt(lfd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+                                    g_xlate_listen_fd = lfd;
+                                    g_xlate_listen_port = port;
+                                    char lmsg[160];
+                                    snprintf(lmsg, sizeof(lmsg), "[" PORT_DATA_SLUG "][xlate] listening on :%d for PC bridge\n", port);
+                                    port_ps5_klog(lmsg);
+                                } else {
+                                    (void)close(lfd);
+                                }
+                            }
+                        }
+                        int lfd = g_xlate_listen_fd;
+                        pthread_mutex_unlock(&g_xlate_listen_mu);
+                        if (lfd >= 0) {
+                            struct sockaddr_in peer;
+                            socklen_t plen = sizeof(peer);
+                            int s = accept(lfd, (struct sockaddr *)&peer, &plen);
+                            if (s >= 0) {
+                                struct timeval tv = {15, 0};
+                                (void)setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+                                (void)setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+                                PlatChild *c = (PlatChild *)calloc(1, sizeof(*c));
+                                if (c) {
+                                    c->fd = s;
+                                    port_ps5_klog("[" PORT_DATA_SLUG "][xlate] accepted PC translator bridge\n");
+                                    return c;
+                                }
+                                (void)close(s);
+                            }
+                        }
+                    }
+                } else if (strncmp(spec, "tcp://", 6) == 0) {
                     const char *hp = spec + 6;
                     const char *colon = strchr(hp, ':');
                     if (colon && colon > hp) {
