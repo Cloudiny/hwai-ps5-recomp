@@ -695,3 +695,37 @@ def deploy_full_title(
             dirs=dirs,
             dry_run=False,
         )
+
+
+def deploy_ffpkg(
+    host: str,
+    port: int = 2121,
+    ffpkg_path: Path | None = None,
+    *,
+    storage_root: str = "/mnt/ext1",
+    dry_run: bool = False,
+    ftp_factory: Callable[[], Any] | None = None,
+    progress_cb: Callable[[str], None] | None = None,
+) -> DeployResult:
+    """Upload a verified all-in-one ShadowMountPlus .ffpkg image to <storage_root>/homebrew/."""
+    resolved_storage = normalize_storage_root(storage_root)
+    if ffpkg_path is None or not Path(ffpkg_path).is_file():
+        raise FileNotFoundError(f"Missing .ffpkg image to deploy: {ffpkg_path}")
+    local_ffpkg = Path(ffpkg_path)
+    remote_dir = f"{resolved_storage}/homebrew"
+    remote_path = _assert_writable_remote(f"{remote_dir}/{TITLE_ID}.ffpkg")
+
+    if dry_run:
+        return DeployResult(uploaded=[remote_path], skipped=[], dirs=[remote_dir], dry_run=True)
+
+    def _log(msg: str) -> None:
+        if progress_cb is not None:
+            progress_cb(msg)
+
+    with PortFullFtpDeployer(host=host.strip(), port=port, ftp_factory=ftp_factory) as deployer:
+        deployer.mkdir_p(remote_dir)
+        deployer.chmod_777(remote_dir)
+        size = local_ffpkg.stat().st_size
+        _log(f"upload .ffpkg ({size / (1024**3):.2f} GiB): {remote_path}")
+        uploaded = [deployer.upload_file(local_ffpkg, remote_path, blocksize=1024 * 1024)]
+    return DeployResult(uploaded=uploaded, skipped=[], dirs=[remote_dir], dry_run=False)

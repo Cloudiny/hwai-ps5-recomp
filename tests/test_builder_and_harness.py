@@ -253,3 +253,40 @@ def test_setup_ps5_sdk_download_verifies_sha256_and_extracts(tmp_path: Path) -> 
     assert extracted == dest
     assert (dest / "kit" / "kit.json").is_file()
     assert "clang" in info
+
+
+def test_zonai_gui_decrypted_only_and_cover_logo_validation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from builder import gui
+
+    assert gui.validate_decrypted_input("") == "err_no_game"
+    xci = tmp_path / "game.xci"
+    xci.write_bytes(b"XCI")
+    assert gui.validate_decrypted_input(str(xci)) == "err_decrypted_only"
+    nsp = tmp_path / "game.nsp"
+    nsp.write_bytes(b"NSP")
+    assert gui.validate_decrypted_input(str(nsp)) == "err_decrypted_only"
+    dump = tmp_path / "196608"
+    dump.mkdir()
+    assert gui.validate_decrypted_input(str(dump)) is None
+
+    pytest.importorskip("PyQt6.QtWidgets")
+    from PyQt6.QtWidgets import QApplication, QMessageBox
+
+    app = QApplication.instance() or QApplication([])
+    win_cls = gui._build_qt_classes()
+    win = win_cls(lang="es", show_connect_modal=False)
+    try:
+        assert not hasattr(win, "txt_keys")
+        assert win.chk_ffpkg.isChecked()
+        assert win.stack.count() == 3
+        assert "saves/user_<ps5_uid>/" in win.tree_box.toPlainText()
+
+        warnings: list[str] = []
+        monkeypatch.setattr(QMessageBox, "warning", lambda _p, _t, msg: warnings.append(msg))
+        win.game_edit.setText(str(dump))
+        win._on_build(deploy_after=False)
+        assert win.stack.currentIndex() == 1
+        assert warnings and "Portada" in warnings[-1]
+    finally:
+        win.close()
+        app.processEvents()
