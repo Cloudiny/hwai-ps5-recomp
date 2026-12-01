@@ -343,6 +343,11 @@ static void ps5_init_user_save_dir_once(void) {
     }
 
     const char *root = port_ps5_data_root();
+    const int ffpkg_ro = ps5_path_readable("/app0/game/exefs/main.npdm");
+    const char *asset_root = ffpkg_ro ? "/app0" : root;
+    const char *shader_root = (ffpkg_ro && ps5_path_readable("/app0/shader-cache/shader-cache.pack"))
+                                  ? "/app0"
+                                  : root;
     char saves_root[320];
     char logs_dir[320];
     char tmp_dir[320];
@@ -357,11 +362,11 @@ static void ps5_init_user_save_dir_once(void) {
     snprintf(logs_dir, sizeof(logs_dir), "%s/logs", root);
     snprintf(tmp_dir, sizeof(tmp_dir), "%s/tmp", root);
     snprintf(mesa_dir, sizeof(mesa_dir), "%s/mesa-cache", root);
-    snprintf(exefs_dir, sizeof(exefs_dir), "%s/game/exefs", root);
-    snprintf(romfs_dir, sizeof(romfs_dir), "%s/game/romfs", root);
+    snprintf(exefs_dir, sizeof(exefs_dir), "%s/game/exefs", asset_root);
+    snprintf(romfs_dir, sizeof(romfs_dir), "%s/game/romfs", asset_root);
     snprintf(mods_dir, sizeof(mods_dir), "%s/mods", root);
-    snprintf(idx_path, sizeof(idx_path), "%s/romfs-index.bin", root);
-    snprintf(shader_dir, sizeof(shader_dir), "%s/shader-cache", root);
+    snprintf(idx_path, sizeof(idx_path), "%s/romfs-index.bin", asset_root);
+    snprintf(shader_dir, sizeof(shader_dir), "%s/shader-cache", shader_root);
     snprintf(pipe_path, sizeof(pipe_path), "%s/pipeline-cache.bin", root);
 
     (void)mkdir(root, 0777);
@@ -371,7 +376,30 @@ static void ps5_init_user_save_dir_once(void) {
     (void)mkdir(mesa_dir, 0777);
     (void)mkdir(mods_dir, 0777);
 
-    /* Ensure all runtime paths follow the resolved storage root (/data, /mnt/ext1, /mnt/ext0, /mnt/usb0). */
+    /* In read-only .ffpkg (/app0) mode, seed writable <root>/hwaoi.ini from /app0/hwaoi.ini on first boot
+     * so the in-game Zonai PS5 menu can persist settings without writing to /app0. */
+    if (ffpkg_ro) {
+        char dst_ini[320];
+        snprintf(dst_ini, sizeof(dst_ini), "%s/" PORT_INI_NAME, root);
+        if (!ps5_path_readable(dst_ini) && ps5_path_readable("/app0/" PORT_INI_NAME)) {
+            int in_fd = open("/app0/" PORT_INI_NAME, O_RDONLY);
+            if (in_fd >= 0) {
+                int out_fd = open(dst_ini, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+                if (out_fd >= 0) {
+                    char buf[4096];
+                    ssize_t r;
+                    while ((r = read(in_fd, buf, sizeof(buf))) > 0) {
+                        (void)write(out_fd, buf, (size_t)r);
+                    }
+                    (void)close(out_fd);
+                }
+                (void)close(in_fd);
+            }
+        }
+    }
+
+    /* Ensure all runtime paths follow the resolved storage root (/data, /mnt/ext1, /mnt/ext0, /mnt/usb0)
+     * or read-only /app0 when installed via ShadowMountPlus .ffpkg. */
     (void)setenv(PORT_ENV_PREFIX "_EXEFS", exefs_dir, 1);
     (void)setenv(PORT_ENV_PREFIX "_ROMFS", romfs_dir, 1);
     (void)setenv(PORT_ENV_PREFIX "_ROMFS_INDEX", idx_path, 1);
@@ -391,7 +419,8 @@ static void ps5_init_user_save_dir_once(void) {
     (void)setenv(PORT_ENV_PREFIX "_PROFILE_DIR", g_user_save_dir, 1);
 
     char msg[384];
-    snprintf(msg, sizeof(msg), "[" PORT_DATA_SLUG "] storage: root=%s save-dir=%s (uid=0x%08x)\n", root, g_user_save_dir, (unsigned)uid);
+    snprintf(msg, sizeof(msg), "[" PORT_DATA_SLUG "] storage: root=%s assets=%s save-dir=%s (uid=0x%08x)\n",
+             root, asset_root, g_user_save_dir, (unsigned)uid);
     port_ps5_klog(msg);
 
     __atomic_store_n(&g_user_dir_state, 2, __ATOMIC_RELEASE);
@@ -2124,6 +2153,8 @@ int plat_exe_path(char *out, size_t cap) {
     if (!out || cap == 0) {
         return 0;
     }
+    /* Guarantee per-user save dir and /app0 asset env vars are set before main() resolves portable_paths(). */
+    ps5_init_user_save_dir_once();
     int n = snprintf(out, cap, "%s/eboot.bin", port_ps5_data_root());
     return (n > 0 && (size_t)n < cap) ? 1 : 0;
 }
