@@ -148,10 +148,13 @@ def resolve_sdk_dir() -> Path:
 
 
 def resolve_upstream_root() -> Path:
-    """Resolve upstream PC recomp repo via env var, sibling path, or AppImage ancestor dirs."""
+    """Resolve vendored third_party/upstream first, then env var or sibling fallback."""
     env_upstream = env_get("UPSTREAM_SRC")
     if env_upstream:
         return Path(env_upstream).expanduser()
+    vendored = PROJECT_ROOT / "third_party" / "upstream"
+    if _is_valid_upstream(vendored) or vendored.is_dir():
+        return vendored
     if UPSTREAM_ROOT.exists():
         return UPSTREAM_ROOT
     if is_appimage_mode():
@@ -159,7 +162,7 @@ def resolve_upstream_root() -> Path:
             for cand in (root / UPSTREAM_REPO_NAME, root.parent / UPSTREAM_REPO_NAME):
                 if _is_valid_upstream(cand) or cand.exists():
                     return cand
-    return UPSTREAM_ROOT
+    return vendored
 
 
 MESSAGES: dict[str, dict[str, str]] = {
