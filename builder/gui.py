@@ -23,6 +23,7 @@ from builder import (
 )
 from builder.artwork import ArtworkOptions, generate_port_artwork
 from builder.bc7_dds import generate_ps5_home_dds
+from builder.ffpkg import build_ffpkg
 from builder.cli import (
     _run_logged,
     collect_readiness,
@@ -102,6 +103,7 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "btn_check": "Check Environment",
         "btn_build": "Build PS5 Bundle",
         "btn_prompts": "Generate PS Prompts",
+        "btn_ffpkg": "Build .ffpkg (ShadowMount+)",
         "btn_deploy": "Deploy to PS5 (FTP)",
         "grp_log": "Live Build && Deployment Log",
         "need_game": "Select a valid game dump folder or supported container/archive file first.",
@@ -170,6 +172,7 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "btn_check": "Verificar Entorno",
         "btn_build": "Compilar Paquete PS5",
         "btn_prompts": "Generar Prompts PS",
+        "btn_ffpkg": "Empaquetar .ffpkg (ShadowMount+)",
         "btn_deploy": "Desplegar en PS5 (FTP)",
         "grp_log": "Registro de Compilación y Despliegue en Vivo",
         "need_game": "Selecciona primero una carpeta del juego o un archivo compatible (.nup/.nx/.xci/.nsp/.zip/.7z).",
@@ -184,90 +187,91 @@ UI_STRINGS: dict[str, dict[str, str]] = {
     },
 }
 
+# Zonai Obsidian / Sacred Jade / Relic Gold palette (shared with ps5/hwai_menu_ps5.cpp)
 PORT_STYLESHEET = """
-QMainWindow { background-color: #16100a; }
+QMainWindow { background-color: #0b1110; }
 QWidget {
-    color: #f2ead8;
+    color: #f3ede0;
     font-family: 'Segoe UI', 'SF Pro Text', 'Inter', 'Ubuntu', 'Noto Sans', sans-serif;
     font-size: 12.5px;
 }
-QLabel { background: transparent; color: #e6dac4; font-weight: 500; }
+QLabel { background: transparent; color: #dbe6df; font-weight: 500; }
 #BannerCard {
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #231910, stop:0.6 #1b130c, stop:1 #16100a);
-    border: 1px solid #6b5338;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #142c25, stop:0.55 #111a18, stop:1 #0b1110);
+    border: 1px solid #9e8444;
     border-radius: 10px;
 }
 #BannerTitle {
-    background: transparent; color: #f5c451;
+    background: transparent; color: #f6de92;
     font-family: 'Cinzel', 'Georgia', 'DejaVu Serif', serif;
     font-size: 19px; font-weight: 800; letter-spacing: 1.4px;
 }
-#BannerSubtitle { background: transparent; color: #d6c8ad; font-size: 12.5px; font-weight: 500; }
+#BannerSubtitle { background: transparent; color: #3cd6a0; font-size: 12.5px; font-weight: 600; }
 #VersionBadgePill {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #2d2113, stop:1 #1a130a);
-    border: 1px solid #a87e3c; border-radius: 12px; color: #f5c451;
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #1c5643, stop:1 #112a22);
+    border: 1px solid #e2be62; border-radius: 12px; color: #f6de92;
     font-family: 'Cinzel', 'Georgia', 'DejaVu Serif', serif;
     font-size: 11px; font-weight: 700; letter-spacing: 0.9px; padding: 4px 12px;
 }
 QGroupBox {
-    background-color: #1c150e; border: 1px solid #5c4932; border-radius: 9px;
+    background-color: #111a18; border: 1px solid #2b473e; border-radius: 9px;
     margin-top: 11px; padding: 10px 12px 9px 12px; font-size: 12.5px; font-weight: 800;
-    color: #f5c451; letter-spacing: 0.3px;
+    color: #e2be62; letter-spacing: 0.3px;
 }
 QGroupBox::title {
     subcontrol-origin: margin; subcontrol-position: top left; left: 12px; top: 1px;
-    padding: 0 7px; background-color: #16100a; color: #f5c451;
+    padding: 0 7px; background-color: #0b1110; color: #f6de92;
 }
 QTabWidget::pane {
-    background-color: #16100a; border: 1px solid #5c4932;
+    background-color: #0b1110; border: 1px solid #2b473e;
     border-radius: 0px 9px 9px 9px; top: -1px; padding: 8px;
 }
 QTabBar::tab {
-    background-color: #241b0f; border: 1px solid #5c4932; border-bottom: none;
+    background-color: #14201d; border: 1px solid #2b473e; border-bottom: none;
     border-top-left-radius: 7px; border-top-right-radius: 7px;
-    padding: 7px 20px; margin-right: 4px; font-size: 12.5px; font-weight: 700; color: #c9b99a;
+    padding: 7px 20px; margin-right: 4px; font-size: 12.5px; font-weight: 700; color: #9cb0a7;
 }
-QTabBar::tab:hover { background-color: #4e3d28; color: #ffffff; }
+QTabBar::tab:hover { background-color: #1c3d32; color: #f3ede0; }
 QTabBar::tab:selected {
-    background-color: #4e3d28; border: 1px solid #e5ab47;
-    border-bottom: 1px solid #4e3d28; color: #ffffff;
+    background-color: #1c5643; border: 1px solid #e2be62;
+    border-bottom: 1px solid #1c5643; color: #f6de92;
 }
 QLineEdit, QComboBox, QSpinBox {
-    background-color: #140f0a; border: 1px solid #5c4932; border-radius: 5px;
-    padding: 5px 10px; min-height: 20px; color: #f2ead8;
-    selection-background-color: #cc8b28; selection-color: #ffffff;
+    background-color: #0d1513; border: 1px solid #2e4c42; border-radius: 5px;
+    padding: 5px 10px; min-height: 20px; color: #f3ede0;
+    selection-background-color: #249872; selection-color: #ffffff;
 }
-QLineEdit:focus, QComboBox:focus, QSpinBox:focus { border: 1px solid #e5ab47; background-color: #19120b; }
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus { border: 1px solid #e2be62; background-color: #12201c; }
 QComboBox QAbstractItemView {
-    background-color: #19130b; border: 1px solid #e5ab47;
-    selection-background-color: #cc8b28; selection-color: #ffffff; color: #f2ead8; padding: 4px;
+    background-color: #111a18; border: 1px solid #e2be62;
+    selection-background-color: #1c5643; selection-color: #f6de92; color: #f3ede0; padding: 4px;
 }
 QPlainTextEdit {
-    background-color: #110c08; border: 1px solid #4a3a28; border-radius: 6px;
-    padding: 8px 10px; color: #e8dec8;
+    background-color: #080d0c; border: 1px solid #253d35; border-radius: 6px;
+    padding: 8px 10px; color: #d6e4dd;
     font-family: 'JetBrains Mono', 'Cascadia Mono', 'DejaVu Sans Mono', monospace;
     font-size: 11.5px;
 }
-QCheckBox { background: transparent; color: #e6dac4; spacing: 8px; padding: 3px 2px; }
+QCheckBox { background: transparent; color: #dbe6df; spacing: 8px; padding: 3px 2px; }
 QCheckBox::indicator {
     width: 16px; height: 16px; border-radius: 4px;
-    border: 1px solid #755c3e; background-color: #140f0a;
+    border: 1px solid #3c695a; background-color: #0d1513;
 }
-QCheckBox::indicator:checked { background-color: #cc8b28; border: 1px solid #f5c451; }
+QCheckBox::indicator:checked { background-color: #249872; border: 1px solid #f6de92; }
 QPushButton {
-    background-color: #4e3d28; border: 1px solid #6b5338; border-radius: 6px;
-    padding: 7px 14px; min-height: 20px; font-size: 12.5px; font-weight: 700; color: #f2ead8;
+    background-color: #172723; border: 1px solid #35594d; border-radius: 6px;
+    padding: 7px 14px; min-height: 20px; font-size: 12.5px; font-weight: 700; color: #f3ede0;
 }
-QPushButton:hover { background-color: #5c4830; border-color: #e5ab47; color: #ffffff; }
-QPushButton:disabled { color: #7a6e58; background-color: #2b2217; border-color: #3d2f1f; }
+QPushButton:hover { background-color: #1e3a31; border-color: #e2be62; color: #f6de92; }
+QPushButton:disabled { color: #5f756c; background-color: #101917; border-color: #20312b; }
 QPushButton#primaryBtn {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #cc8b28, stop:0.5 #b3761e, stop:1 #8f5b12);
-    border: 1px solid #e5ab47; border-radius: 7px; padding: 9px 18px;
-    font-size: 13px; font-weight: 800; color: #ffffff; letter-spacing: 0.4px;
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #269c75, stop:0.5 #1c7859, stop:1 #145942);
+    border: 1px solid #e2be62; border-radius: 7px; padding: 9px 18px;
+    font-size: 13px; font-weight: 800; color: #f3ede0; letter-spacing: 0.4px;
 }
 QPushButton#primaryBtn:hover {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #db9832, stop:0.5 #cc8b28, stop:1 #a66a16);
-    border: 1px solid #ffffff;
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #32b88b, stop:0.5 #249872, stop:1 #197053);
+    border: 1px solid #f6de92; color: #ffffff;
 }
 """
 
@@ -313,7 +317,7 @@ def _import_pyqt6():
 if _IMPORT_OK:
 
     class _ConsoleCrestWidget(QWidget):
-        """Universal Obsidian & Gold PS5 x Switch geometric crest."""
+        """Zonai Obsidian, Sacred Jade & Relic Gold crest (shared with PS5 in-game HUD)."""
 
         def __init__(self, parent: QWidget | None = None) -> None:
             super().__init__(parent)
@@ -323,22 +327,25 @@ if _IMPORT_OK:
             del event
             painter = QPainter(self)
             painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-            grad = QLinearGradient(QPointF(4, 4), QPointF(44, 40))
-            grad.setColorAt(0.0, QColor("#f5c451"))
-            grad.setColorAt(1.0, QColor("#9f6818"))
-            hex_path = QPainterPath()
-            for idx, (px, py) in enumerate(((24, 4), (42, 13), (42, 31), (24, 40), (6, 31), (6, 13))):
+            painter.setPen(QPen(QColor("#e2be62"), 2.0))
+            painter.setBrush(QColor("#111a18"))
+            painter.drawEllipse(QRectF(5, 3, 38, 38))
+            painter.setPen(QPen(QColor("#9e8444"), 1.2))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawEllipse(QRectF(10, 8, 28, 28))
+            grad = QLinearGradient(QPointF(16, 12), QPointF(32, 32))
+            grad.setColorAt(0.0, QColor("#3cd6a0"))
+            grad.setColorAt(1.0, QColor("#1c6e53"))
+            diamond = QPainterPath()
+            for idx, (px, py) in enumerate(((24, 11), (34, 22), (24, 33), (14, 22))):
                 if idx == 0:
-                    hex_path.moveTo(px, py)
+                    diamond.moveTo(px, py)
                 else:
-                    hex_path.lineTo(px, py)
-            hex_path.closeSubpath()
-            painter.setPen(QPen(QColor("#e5ab47"), 2.0))
-            painter.setBrush(QColor("#20170f"))
-            painter.drawPath(hex_path)
-            painter.setPen(QPen(QColor("#f5c451"), 1.6))
+                    diamond.lineTo(px, py)
+            diamond.closeSubpath()
+            painter.setPen(QPen(QColor("#f6de92"), 1.6))
             painter.setBrush(grad)
-            painter.drawEllipse(QRectF(15, 13, 18, 18))
+            painter.drawPath(diamond)
             painter.end()
 
     def _make_ps_button_icon(shape: str, size: int = 20) -> QIcon:
@@ -763,20 +770,23 @@ class PS5PortBuilderWindow(QMainWindow):
         self.btn_build = QPushButton()
         self.btn_build.setObjectName("primaryBtn")
         self.btn_prompts = QPushButton()
+        self.btn_ffpkg = QPushButton()
         self.btn_deploy = QPushButton()
         self.btn_deploy.setObjectName("primaryBtn")
 
         self.btn_check.setIcon(_make_ps_button_icon("square"))
         self.btn_build.setIcon(_make_ps_button_icon("triangle"))
         self.btn_prompts.setIcon(_make_ps_button_icon("circle"))
+        self.btn_ffpkg.setIcon(_make_ps_button_icon("square"))
         self.btn_deploy.setIcon(_make_ps_button_icon("cross"))
 
         self.btn_check.clicked.connect(self._run_check)
         self.btn_build.clicked.connect(self._run_build)
         self.btn_prompts.clicked.connect(self._run_prompts)
+        self.btn_ffpkg.clicked.connect(self._run_ffpkg)
         self.btn_deploy.clicked.connect(self._run_deploy)
 
-        for btn in (self.btn_check, self.btn_build, self.btn_prompts, self.btn_deploy):
+        for btn in (self.btn_check, self.btn_build, self.btn_prompts, self.btn_ffpkg, self.btn_deploy):
             btn.setIconSize(QSize(20, 20))
             btn_row.addWidget(btn)
         outer_lay.addLayout(btn_row)
@@ -858,6 +868,7 @@ class PS5PortBuilderWindow(QMainWindow):
         self.btn_check.setText(t["btn_check"])
         self.btn_build.setText(t["btn_build"])
         self.btn_prompts.setText(t["btn_prompts"])
+        self.btn_ffpkg.setText(t["btn_ffpkg"])
         self.btn_deploy.setText(t["btn_deploy"])
         self.grp_log.setTitle(t["grp_log"])
 
@@ -865,7 +876,7 @@ class PS5PortBuilderWindow(QMainWindow):
         self.txt_log.appendPlainText(text)
 
     def _set_busy(self, busy: bool) -> None:
-        for btn in (self.btn_check, self.btn_build, self.btn_prompts, self.btn_artwork, self.btn_deploy):
+        for btn in (self.btn_check, self.btn_build, self.btn_prompts, self.btn_artwork, self.btn_ffpkg, self.btn_deploy):
             btn.setEnabled(not busy)
 
     def _start_worker(self, task: Callable[[Callable[[str], None]], str]) -> None:
@@ -1100,6 +1111,40 @@ class PS5PortBuilderWindow(QMainWindow):
             ]
             _run_logged(cmd, cwd=work_cwd, env=env, log_cb=log)
             return str(out_dir)
+
+        self._start_worker(_task)
+
+    def _run_ffpkg(self) -> None:
+        t = UI_STRINGS[self._lang]
+        game_text = self.txt_game_dir.text().strip()
+        if not game_text or not Path(game_text).expanduser().exists():
+            self._append_log(f"[ERR] {t['need_game']}")
+            return
+        game_source = Path(game_text).expanduser()
+        title_dir = Path(self.txt_title_dir.text().strip() or str(default_title_dir()))
+        keys_path = self._current_keys_path()
+        prompts_layout = str(self.cmb_prompts_layout.currentData() or "western")
+        _, shaders_dir = self._resolve_aux_dirs(title_dir, prompts_layout)
+
+        def _task(log: Callable[[str], None]) -> str:
+            effective = game_source
+            if effective.is_file() or not (effective / "exefs").is_dir():
+                effective = resolve_game_source(
+                    effective,
+                    work_dir=title_dir.parent / "extracted-dumps",
+                    upstream_root=resolve_upstream_root(),
+                    keys_path=keys_path,
+                    log_cb=log,
+                )
+            romfs_idx = PROJECT_ROOT / "build" / "hwai" / "romfs-index.bin"
+            out = build_ffpkg(
+                title_dir,
+                game_dir=effective,
+                romfs_index=romfs_idx if romfs_idx.is_file() else None,
+                shader_cache_dir=shaders_dir if shaders_dir.exists() else None,
+                progress_cb=log,
+            )
+            return str(out)
 
         self._start_worker(_task)
 

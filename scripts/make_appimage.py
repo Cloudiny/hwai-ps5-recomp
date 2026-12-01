@@ -194,6 +194,10 @@ def stage_appdir(
     for dir_name in ("builder", "scripts", "ps5"):
         _copy_clean_tree(PROJECT_ROOT / dir_name, share_root / dir_name)
 
+    ufs2_src = PROJECT_ROOT / "tools" / "ufs2tool"
+    if ufs2_src.is_dir():
+        _copy_clean_tree(ufs2_src, share_root / "tools" / "ufs2tool")
+
     shutil.copy2(PROJECT_ROOT / "port_config.json", share_root / "port_config.json")
     (share_root / "docs").mkdir(parents=True, exist_ok=True)
     shutil.copy2(PROJECT_ROOT / "docs" / "ps5_vk_caps.json", share_root / "docs" / "ps5_vk_caps.json")
@@ -229,7 +233,12 @@ def stage_appdir(
         if not sdk_src.is_dir():
             raise FileNotFoundError(f"Cannot bundle PS5 SDK: not found at {sdk_src}")
         (share_root / "third_party").mkdir(parents=True, exist_ok=True)
-        shutil.copytree(sdk_src, share_root / "third_party" / "ps5-sdk", symlinks=True, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        shutil.copytree(
+            sdk_src,
+            share_root / "third_party" / "ps5-sdk",
+            symlinks=True,
+            ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "icon0.png", "pic0.dds", "pic1.dds", "pic0.png", "pic1.png"),
+        )
 
     _write_icon(appdir)
     _write_desktop(appdir)
