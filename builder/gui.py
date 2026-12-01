@@ -571,16 +571,17 @@ def _build_qt_classes() -> Any:
 
             t = UI_STRINGS[lang]
             self.setWindowTitle(t["modal_title"])
+            self.setStyleSheet(THEME_QSS)
             self.setModal(True)
-            self.setMinimumWidth(470)
+            self.setMinimumWidth(520)
 
             outer = QVBoxLayout(self)
             outer.setContentsMargins(14, 14, 14, 14)
             frame = QFrame()
             frame.setObjectName("ModalFrame")
             lay = QVBoxLayout(frame)
-            lay.setContentsMargins(20, 18, 20, 18)
-            lay.setSpacing(10)
+            lay.setContentsMargins(22, 20, 22, 20)
+            lay.setSpacing(12)
 
             ey = QLabel(t["modal_eyebrow"])
             ey.setObjectName("Eyebrow")
@@ -594,16 +595,20 @@ def _build_qt_classes() -> Any:
             lay.addWidget(ds)
 
             grid = QGridLayout()
-            grid.setSpacing(8)
+            grid.setHorizontalSpacing(12)
+            grid.setVerticalSpacing(6)
             lbl_ip = QLabel(t["ip_label"])
             lbl_ip.setObjectName("FieldLabel")
             self.ip_edit = QLineEdit(host)
             self.ip_edit.setPlaceholderText("192.168.1.50")
+            self.ip_edit.setMinimumHeight(36)
             lbl_pt = QLabel(t["port_label"])
             lbl_pt.setObjectName("FieldLabel")
             self.port_spin = QSpinBox()
             self.port_spin.setRange(1, 65535)
             self.port_spin.setValue(port)
+            self.port_spin.setMinimumHeight(36)
+            self.port_spin.setMinimumWidth(110)
             grid.addWidget(lbl_ip, 0, 0)
             grid.addWidget(lbl_pt, 0, 1)
             grid.addWidget(self.ip_edit, 1, 0)
@@ -621,6 +626,7 @@ def _build_qt_classes() -> Any:
             self.lbl_storage.setObjectName("FieldLabel")
             self.lbl_storage.hide()
             self.cmb_storage = QComboBox()
+            self.cmb_storage.setMinimumHeight(36)
             self.cmb_storage.hide()
             lay.addWidget(self.lbl_storage)
             lay.addWidget(self.cmb_storage)
@@ -655,7 +661,7 @@ def _build_qt_classes() -> Any:
 
             def _probe(_emit: Callable[[int, str], None]) -> list[str]:
                 found = discover_ps5_storages(host, port)
-                return [s.root for s in found]
+                return [item[0] if isinstance(item, tuple) else str(item) for item in found]
 
             self._worker = TaskWorker(_probe)
             self._worker.finished_ok.connect(self._on_connected)
@@ -1145,8 +1151,15 @@ def _build_qt_classes() -> Any:
             for btn, txt in zip(self._nav_buttons, nav_texts, strict=True):
                 btn.setText(txt)
 
-            self.lbl_sidebar_status.setText(t["status_ready"])
-            self.btn_connect_sb.setText(t["btn_connected_sidebar"] if self._ps5_connected else t["btn_connect_sidebar"])
+            if self._ps5_connected:
+                ip = self.ip_edit.text().strip()
+                self.lbl_sidebar_status.setText(f"● PS5: {ip}\n{self._storage_root}")
+                self.lbl_sidebar_status.setStyleSheet("color: #3cd6a0; font-weight: 700;")
+                self.btn_connect_sb.setText(f"✓ {t['btn_connected_sidebar']}")
+            else:
+                self.lbl_sidebar_status.setText(t["status_ready"])
+                self.lbl_sidebar_status.setStyleSheet("")
+                self.btn_connect_sb.setText(t["btn_connect_sidebar"])
 
             # Page 1
             self.p1_eyebrow.setText(t["p1_eyebrow"])
