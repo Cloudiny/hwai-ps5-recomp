@@ -800,8 +800,8 @@ static void draw_ps5_menu(const MenuTarget *t, float s) {
     const float ay = p1.y - 134.0f * s;
     const float ah = 48.0f * s;
     const float aw = (rx1 - rx0 - 24.0f * s) / 3.0f;
-    const char *act_es[3] = {"Guardar (hwaoi.ini)", "Continuar (O)", "Salir a PS5 Home"};
-    const char *act_en[3] = {"Save (hwaoi.ini)", "Resume (O)", "Exit to PS5 Home"};
+    const char *act_es[3] = {"Guardar ajustes", "Continuar (O)", "Salir a PS5 Home"};
+    const char *act_en[3] = {"Save Settings", "Resume (O)", "Exit to PS5 Home"};
     for (int i = 0; i < 3; ++i) {
         int idx = opt_n + i;
         int foc = (idx == g_focus);
@@ -815,8 +815,8 @@ static void draw_ps5_menu(const MenuTarget *t, float s) {
         dl->AddText(g_font_main, 20.5f * s, ImVec2(ax + (aw - asz.x) * 0.5f, ay + (ah - asz.y) * 0.5f),
                     foc ? COL_GOLD_GLOW : COL_IVORY, al);
         if (foc) {
-            if (i == 0) focus_desc = es ? "Guarda los ajustes actuales en hwaoi.ini en el almacenamiento de PS5."
-                                        : "Saves current settings to hwaoi.ini on PS5 storage.";
+            if (i == 0) focus_desc = es ? "Guarda los ajustes actuales en el almacenamiento de PS5."
+                                        : "Saves current settings to PS5 storage.";
             else if (i == 1) focus_desc = es ? "Cierra este menu y regresa inmediatamente al juego."
                                              : "Closes this menu and returns immediately to gameplay.";
             else focus_desc = es ? "Guarda ajustes y sale limpiamente al menu principal de PS5 (sin CE-108255-1)."
@@ -828,8 +828,8 @@ static void draw_ps5_menu(const MenuTarget *t, float s) {
     uint64_t now = plat_now_ns();
     if (now < g_save_banner_until_ns) {
         const char *msg = g_save_ok_flag
-                              ? (es ? "Ajustes guardados en hwaoi.ini" : "Settings saved to hwaoi.ini")
-                              : (es ? "Error al guardar hwaoi.ini" : "Failed to save hwaoi.ini");
+                              ? (es ? "Ajustes guardados en PS5" : "Settings saved on PS5")
+                              : (es ? "Error al guardar ajustes" : "Failed to save settings");
         dl->AddText(g_font_main, 19.0f * s, ImVec2(rx0, p1.y - 74.0f * s),
                     g_save_ok_flag ? COL_JADE_BRIGHT : COL_CRIT_RED, msg);
     } else if (g_restart_needed) {
