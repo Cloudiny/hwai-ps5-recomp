@@ -364,7 +364,15 @@ static void ps5_init_user_save_dir_once(void) {
     snprintf(mesa_dir, sizeof(mesa_dir), "%s/mesa-cache", root);
     snprintf(exefs_dir, sizeof(exefs_dir), "%s/game/exefs", asset_root);
     snprintf(romfs_dir, sizeof(romfs_dir), "%s/game/romfs", asset_root);
-    snprintf(mods_dir, sizeof(mods_dir), "%s/mods", root);
+    {
+        char user_mods_manifest[360];
+        snprintf(user_mods_manifest, sizeof(user_mods_manifest), "%s/mods/manifest.tsv", root);
+        const char *mods_root = (!ps5_path_readable(user_mods_manifest) && ffpkg_ro &&
+                                 ps5_path_readable("/app0/mods/manifest.tsv"))
+                                    ? "/app0"
+                                    : root;
+        snprintf(mods_dir, sizeof(mods_dir), "%s/mods", mods_root);
+    }
     snprintf(idx_path, sizeof(idx_path), "%s/romfs-index.bin", asset_root);
     snprintf(shader_dir, sizeof(shader_dir), "%s/shader-cache", shader_root);
     snprintf(pipe_path, sizeof(pipe_path), "%s/pipeline-cache.bin", root);
