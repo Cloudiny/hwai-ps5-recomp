@@ -202,7 +202,13 @@ def _file_sha256(path: Path) -> str:
 
 def resolve_xlate_binary(xlate_dir: Path | None = None) -> Path:
     base_dir = (xlate_dir if xlate_dir is not None else DEFAULT_XLATE_DIR).resolve()
-    return base_dir / XLATE_EXE_NAME
+    primary = base_dir / XLATE_EXE_NAME
+    if primary.is_file():
+        return primary
+    legacy = base_dir / ("totk_xlate.exe" if os.name == "nt" else "totk_xlate")
+    if legacy.is_file():
+        return legacy
+    return primary
 
 
 def _write_id_and_manifest_files(
@@ -355,6 +361,76 @@ def _augment_seed_nvn2_with_exefs(
     return added
 
 
+def _ensure_ps5_shader_prep(xlate_dir: Path, log_cb: Callable[[str], None]) -> Path | None:
+    """Build host ps5_shader_prep helper on demand from scripts/ps5_shader_prep.c + vendored runtime."""
+    prep_bin = xlate_dir / "ps5_shader_prep"
+    src_c = PROJECT_ROOT / "scripts" / "ps5_shader_prep.c"
+    if prep_bin.is_file() and os.access(prep_bin, os.X_OK):
+        if not src_c.is_file() or prep_bin.stat().st_mtime >= src_c.stat().st_mtime:
+            return prep_bin
+    if not src_c.is_file():
+        return None
+    clang = shutil.which("clang")
+    clangxx = shutil.which("clang++")
+    if not clang or not clangxx:
+        log_cb("[shaders] note: host clang/clang++ not found; cannot auto-build ps5_shader_prep.")
+        return None
+    rt_dir = UPSTREAM_ROOT / "runtime"
+    if not (rt_dir / "gfx_shader.c").is_file() or not (rt_dir / "nvn2_lower.cpp").is_file():
+        return None
+    xlate_dir.mkdir(parents=True, exist_ok=True)
+    log_cb(f"[shaders] Building host ps5_shader_prep into {prep_bin}...")
+    c_units = [
+        ("ps5_shader_prep.o", src_c),
+        ("gfx_shader.o", rt_dir / "gfx_shader.c"),
+        ("cfg.o", rt_dir / "cfg.c"),
+        ("sha256.o", rt_dir / "sha256.c"),
+        ("linux.o", rt_dir / "platform" / "linux.c"),
+    ]
+    objs: list[Path] = []
+    for obj_name, src_path in c_units:
+        obj_path = xlate_dir / obj_name
+        if not obj_path.is_file() or obj_path.stat().st_mtime < src_path.stat().st_mtime:
+            res = subprocess.run(
+                [clang, "-O2", f"-I{rt_dir}", f"-I{rt_dir / 'platform'}", "-c", str(src_path), "-o", str(obj_path)],
+                check=False,
+            )
+            if res.returncode != 0:
+                log_cb(f"[shaders] warning: failed compiling {src_path.name} (rc={res.returncode})")
+                return None
+        objs.append(obj_path)
+    lower_src = rt_dir / "nvn2_lower.cpp"
+    lower_obj = xlate_dir / "nvn2_lower.o"
+    if not lower_obj.is_file() or lower_obj.stat().st_mtime < lower_src.stat().st_mtime:
+        res = subprocess.run(
+            [
+                clangxx,
+                "-O2",
+                "-std=c++20",
+                f"-I{rt_dir}",
+                f"-I{rt_dir / 'platform'}",
+                f"-I{rt_dir / 'third_party' / 'eglantine'}",
+                "-c",
+                str(lower_src),
+                "-o",
+                str(lower_obj),
+            ],
+            check=False,
+        )
+        if res.returncode != 0:
+            log_cb(f"[shaders] warning: failed compiling nvn2_lower.cpp (rc={res.returncode})")
+            return None
+    objs.append(lower_obj)
+    res = subprocess.run(
+        [clangxx, "-O2", *[str(o) for o in objs], "-lpthread", "-lm", "-ldl", "-o", str(prep_bin)],
+        check=False,
+    )
+    if res.returncode != 0 or not prep_bin.is_file():
+        log_cb(f"[shaders] warning: failed linking ps5_shader_prep (rc={res.returncode})")
+        return None
+    return prep_bin
+
+
 def prepare_offline_ps5_shader_cache(
     *,
     romfs_dir: Path,
@@ -418,8 +494,8 @@ def prepare_offline_ps5_shader_cache(
         shader_census.scan_romfs_to_seed(resolved_romfs, seed_work)
         _augment_seed_nvn2_with_exefs(seed_bin=seed_bin, romfs_dir=resolved_romfs, exefs_dir=exefs_dir, log_cb=_log)
 
-    prep_bin = resolved_xlate_dir / "ps5_shader_prep"
-    if prep_bin.is_file() and os.access(prep_bin, os.X_OK):
+    prep_bin = _ensure_ps5_shader_prep(resolved_xlate_dir, _log)
+    if prep_bin is not None and prep_bin.is_file() and os.access(prep_bin, os.X_OK):
         cpu = os.cpu_count() or 8
         t_count = min(16, max(4, cpu))
         p_count = min(8, max(2, cpu // 2))
