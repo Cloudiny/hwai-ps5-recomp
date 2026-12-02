@@ -12,6 +12,7 @@ import json
 import struct
 import sys
 import time
+import zlib
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -37,6 +38,106 @@ BNSH = b"BNSH" + bytes(4)
 STAGE_IDS = {"vs": 0, "ps": 4, "cs": 5}
 MAX_FILE = 600 << 20
 SHADER_DIRS = ("Effect/", "Shader/", "Lib/", "Layout/", "UI/", "Pack/")
+KTGL_S2G_KID = 0x7BCD279F
+
+
+def _decompress_ktgl_idrk(raw: bytes) -> bytes:
+    """Decompress a single KTGL IDRK0000 entry (uncompressed or 16 KiB chunked zlib)."""
+    if len(raw) < 0x38 or raw[:8] != b"IDRK0000":
+        return b""
+    entry_sz, comp_sz, uncomp_sz, _, _, _, flags = struct.unpack_from("<QQQIIII", raw, 8)
+    hdr_len = entry_sz - comp_sz
+    if hdr_len < 0x38 or hdr_len > len(raw):
+        return b""
+    if (flags & 0x00400000) == 0:
+        return raw[hdr_len : hdr_len + uncomp_sz]
+    out = bytearray()
+    q = hdr_len
+    end = min(len(raw), entry_sz)
+    while q + 10 <= end and len(out) < uncomp_sz:
+        clen = struct.unpack_from("<H", raw, q)[0]
+        if clen == 0 or q + 10 + clen > end:
+            break
+        out.extend(zlib.decompress(raw[q + 10 : q + 10 + clen]))
+        q += 10 + clen
+    return bytes(out)
+
+
+def ktgl_s2g_stages(data: bytes):
+    """Yield (stage, control, code) for every NVN2 shader inside a KTGL `_S2G7000` bundle."""
+    if len(data) < 0x40 or data[:4] != b"_S2G":
+        return
+    at = 0
+    while (at := data.find(CONTROL_MAGIC, at)) >= 0:
+        if at + 0x48 > len(data):
+            break
+        ctl_size, code_len = stage_sizes(data[at : at + 0x48])
+        code_at = at + ctl_size
+        if ctl_size < 0x48 or not code_len or code_at + code_len > len(data):
+            at += 8
+            continue
+        control = data[at : at + ctl_size]
+        code = data[code_at : code_at + code_len]
+        stage = stage_of_code(code)
+        if stage:
+            yield stage, control, code
+        at = code_at + code_len
+
+
+def scan_ktgl_romfs(
+    stream,
+    index: dict,
+    found: dict[bytes, tuple[str, bytes, bytes, str]],
+    errors: collections.Counter[str],
+) -> int:
+    """Scan KTGL `b6e28c40/root.rdb` + `.fdata` `_S2G7000` bundles inside a packed RomFS."""
+    by_path = {str(r["path"]): (int(r["offset"]), int(r["size"])) for r in index.get("files", [])}
+    rdb_info = by_path.get("b6e28c40/root.rdb")
+    rdx_info = by_path.get("b6e28c40/root.rdx")
+    if not rdb_info or not rdx_info:
+        return 0
+
+    stream.seek(rdb_info[0])
+    rdb = stream.read(rdb_info[1])
+    stream.seek(rdx_info[0])
+    rdx = stream.read(rdx_info[1])
+    idx_to_hash = {
+        struct.unpack_from("<H", rdx, k)[0]: struct.unpack_from("<I", rdx, k + 4)[0]
+        for k in range(0, len(rdx) - 7, 8)
+    }
+
+    bundles = 0
+    pos = 0x20
+    while pos + 0x38 <= len(rdb):
+        if rdb[pos : pos + 8] != b"IDRK0000":
+            nxt = rdb.find(b"IDRK0000", pos)
+            if nxt < 0:
+                break
+            pos = nxt
+        entry_sz, ext_sz, _uncomp_sz, _hdr_extra = struct.unpack_from("<QQQI", rdb, pos + 8)
+        fid, kid, _flags = struct.unpack_from("<III", rdb, pos + 0x24)
+        if kid == KTGL_S2G_KID and ext_sz == 13:
+            loc_off = pos + entry_sz - ext_sz
+            if rdb[loc_off] == 0x01 and rdb[loc_off + 1] == 0x04:
+                f_off, f_sz, rdx_idx = struct.unpack_from("<IIH", rdb, loc_off + 2)
+                fhash = idx_to_hash.get(rdx_idx)
+                fdata_rel = f"b6e28c40/0x{fhash:08x}.fdata" if fhash is not None else ""
+                fdata_info = by_path.get(fdata_rel)
+                if fdata_info and f_off + f_sz <= fdata_info[1]:
+                    try:
+                        stream.seek(fdata_info[0] + f_off)
+                        raw = stream.read(f_sz)
+                        bundle = _decompress_ktgl_idrk(raw)
+                        for stage, control, code in ktgl_s2g_stages(bundle):
+                            found.setdefault(
+                                hashlib.md5(control + code).digest(),
+                                (stage, control, code, f"{fdata_rel}#0x{fid:08x}"),
+                            )
+                        bundles += 1
+                    except Exception as exc:  # noqa: BLE001
+                        errors[type(exc).__name__] += 1
+        pos += (entry_sz + 3) & ~3
+    return bundles
 
 
 def checked(data: bytes, offset: int, size: int) -> bytes:
@@ -234,6 +335,9 @@ def scan_romfs_to_seed(
     errors: collections.Counter[str] = collections.Counter()
     t0 = time.time()
     with romfs_index.open_image(romfs, index) as stream:
+        ktgl_bundles = scan_ktgl_romfs(stream, index, found, errors)
+        if ktgl_bundles:
+            print(f"[census] KTGL: scanned {ktgl_bundles} _S2G shader bundles ({len(found)} unique stages)")
         for row in index["files"]:
             if int(row["size"]) > MAX_FILE or not (scan_all or str(row["path"]).startswith(SHADER_DIRS)):
                 continue
