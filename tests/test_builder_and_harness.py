@@ -417,3 +417,16 @@ def test_deploy_ffpkg_allows_ffpkg_path_and_uploads(tmp_path: Path) -> None:
     assert res.dry_run is False
     assert res.uploaded == ["/mnt/ext1/homebrew/PPSA99202.ffpkg"]
     assert fake.stored["/mnt/ext1/homebrew/PPSA99202.ffpkg"] == b"UFS2_TEST_PAYLOAD"
+
+
+def test_locate_extracted_dump_prefers_highest_update_over_base(tmp_path: Path) -> None:
+    from builder.game_source import locate_extracted_dump
+
+    for rel in ("base/exefs", "updates/65536/exefs", "updates/196608/exefs"):
+        d = tmp_path / rel
+        d.mkdir(parents=True)
+        for name in ("main", "sdk", "rtld", "main.npdm"):
+            (d / name).write_bytes(b"OK")
+
+    found = locate_extracted_dump(tmp_path)
+    assert found == tmp_path / "updates" / "196608"
