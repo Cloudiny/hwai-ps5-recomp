@@ -1381,7 +1381,7 @@ def _build_qt_classes() -> Any:
                 self.btn_lang_en,
             ):
                 b.setEnabled(not busy)
-            self.pages.setEnabled(not busy)
+            self.stack.setEnabled(not busy)
             if busy:
                 self.progress_bar.setValue(0)
                 self.progress_bar.setFormat(f"%p% · {label}" if label else "%p%")
