@@ -12,7 +12,7 @@ Native PlayStation 5 (Fat / Slim, Mesa RADV NAVI21 Vulkan 1.4, `VK_KHR_display`)
 
 - **Performance (`1920x1080`):** Runs at **60 FPS** in menus, 1080p VP9 cinematics, and 3D gameplay (with 16 KiB hardware write-watch & zero-copy UMA). In heavy areas with large enemy hordes, framerate can dip to **~40 FPS** and recovers cleanly back to **60 FPS**.
 - **Native PlayStation DualSense Button Prompts (`mods/`):** Non-destructive RomFS overlay generated locally from your own RomFS — replaces `A/B/X/Y/L/R/ZL/ZR/+/-` across UI menus, tutorials, and all 44 combat combo diamond glyphs with crisp **`✕ ○ □ △ L1 R1 L2 R2 Options Touchpad`** icons.
-- **100% Offline `shader-cache.pack` (`TKSPACK1`):** Automatically generated during Build! Scans all **363 KTGL `_S2G7000` shader bundles** (`1,537` unique NVN2 VS/PS stages) from your RomFS, lowers Ampere → Maxwell, and pre-translates every shader on your PC using exact PS5 RADV Vulkan capabilities before deploying to PS5 — **zero live shader compilation or PC bridge required**.
+- **Offline `shader-cache.pack` (`TKSPACK1`):** Automatically generated during Build! Scans all **363 KTGL `_S2G7000` RomFS shader bundles** (`1,537` stages) **+ `161` embedded `exefs/main` shaders** (`1,698` unique NVN2 stages), lowers Ampere → Maxwell, applies the metadata-only **`docs/hwai_shader_variants.tsv`** table (non-default texture/attribute/compute variants, zero copyrighted bytecode), and pre-translates them on your PC using exact PS5 RADV Vulkan capabilities (`6,146+` cached files). *(WIP note: later chapters/areas may still encounter additional non-default shader variants not yet in `docs/hwai_shader_variants.tsv` — community PRs adding metadata rows, or optional live capture via `scripts/xlate_tcp_bridge.py`, will expand coverage to 100%.)*
 - **Zero-Copy UMA Import (`SHADOW=0`):** ~2.2–2.5 GiB DMEM free and ~144–310 MiB FMEM free during 3D gameplay.
 - **Per-User PS5 Saves:** Each PS5 user profile automatically saves to its own isolated folder (`saves/user_<uid>/`).
 - **Custom Zonai PS5 UI:** `L3 + R3` FPS & DMEM/FMEM Telemetry HUD + `Touchpad + Options` PS5-only settings menu (zero PC options).
@@ -68,7 +68,7 @@ python3 scripts/make_appimage.py
 2. **Tab 1 — Build & Shaders:**
    - Select your **decrypted** `196608` game folder (`exefs/` + `romfs/`).
    - Keep **`1920x1080` @ `60 Hz`** (recommended for PS5 Fat/Slim).
-   - Keep **Offline Shader Pack (`shader-cache.pack`)** enabled — during Build, the Builder automatically compiles `totk_xlate` + `ps5_shader_prep`, scans all 363 KTGL `_S2G7000` shader bundles from your RomFS, and pre-translates all **1,537 NVN2 shaders** offline for PS5 RADV.
+   - Keep **Offline Shader Pack (`shader-cache.pack`)** enabled — during Build, the Builder automatically compiles `totk_xlate` + `ps5_shader_prep`, scans all 363 KTGL `_S2G7000` RomFS shader bundles + `161` embedded `exefs/main` shaders (`1,698` NVN2 stages), applies `docs/hwai_shader_variants.tsv`, and pre-translates them offline for PS5 RADV.
    - Check **All-in-One UFS2 `.ffpkg` (ShadowMountPlus)** (recommended) or leave unchecked for direct loose-folder FTP deployment.
 3. **Tab 2 — PS5 Layout & Art (Mandatory):**
    - Pick your **Cover** and **Logo** images (both are required before Build starts; automatically sized to `512×512` `icon0.png` and `4K BC7` `pic0.dds` / `pic1.dds`).
