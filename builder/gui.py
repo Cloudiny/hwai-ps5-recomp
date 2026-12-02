@@ -1332,8 +1332,18 @@ def _build_qt_classes() -> Any:
             return self._worker is not None and self._worker.isRunning()
 
         def _set_busy(self, busy: bool, label: str = "") -> None:
-            for b in (self.btn_verify, self.btn_ftp_only, self.btn_build, self.btn_build_deploy, self.btn_apply_art):
+            for b in (
+                self.btn_verify,
+                self.btn_ftp_only,
+                self.btn_build,
+                self.btn_build_deploy,
+                self.btn_apply_art,
+                self.btn_connect_sb,
+                self.btn_lang_es,
+                self.btn_lang_en,
+            ):
                 b.setEnabled(not busy)
+            self.pages.setEnabled(not busy)
             if busy:
                 self.progress_bar.setValue(0)
                 self.progress_bar.setFormat(f"%p% · {label}" if label else "%p%")
