@@ -30,6 +30,19 @@ Native PlayStation 5 (Fat / Slim, Mesa RADV NAVI21 Vulkan 1.4, `VK_KHR_display`)
 - **Cover + Logo images** (any local PNG/JPG) for the PS5 Home Screen icon (`512×512`) and 4K `BC7` background.
 - **Jailbroken PS5** with **ShadowMountPlus** (`.ffpkg` or loose folder mount) and **ftpsrv** on port `2121`.
 
+#### Disk Space Requirements
+
+Because the decrypted RomFS is ~43 GiB, make sure you have enough free space on your Linux build drive **in addition to your decrypted game dump**:
+
+| Item | Size | Notes |
+|---|---|---|
+| **Decrypted game dump** (`base/` + `updates/196608/`) | ~43 – 86 GiB | ~43 GiB if base + update are merged; ~86 GiB if kept in separate `base/` + `updates/196608/` folders |
+| **Build output folder** (`PS5-Build/`) | **~46 GiB** | Merged `romfs.bin` (~42.9 GiB) + lifted C/objects `.work/` (~2.2 GiB) + offline `shader-cache.pack` (~391 MiB) + `eboot.bin` / `mods/` (~250 MiB) |
+| **All-in-One `.ffpkg` image** (`PPSA99202.ffpkg`) | **~45 GiB** *(optional)* | Required **on top of** `PS5-Build/` if you enable `.ffpkg` packing (~95–100 GiB total free space recommended on the same filesystem; once deployed/backed up, `PS5-Build/` can be safely deleted) |
+| **PS5 target storage** (`/mnt/ext1` or `/data`) | **~45 GiB** | Plus ~1 GiB in `/data/hwai-ps5/` for Mesa/pipeline caches and per-user saves |
+
+> **Tip:** Keep the output folder and the `.ffpkg` on the same Linux filesystem so staging uses hardlinks (~0 extra bytes). If you only use direct FTP deployment (without `.ffpkg`), ~50 GiB of free space on your PC is sufficient.
+
 ### 2. Clone, Setup PS5 SDK & Build the AppImage (From Scratch)
 
 ```bash
