@@ -317,6 +317,8 @@ static uint64_t port_watchdog_now_ms(void) {
     return (uint64_t)ts.tv_sec * 1000ULL + (uint64_t)(ts.tv_nsec / 1000000L);
 }
 
+extern void port_ps5_mem_stall_diag(uint32_t *vm_owner, uint64_t *ww_q, uint64_t *ww_thaw, uint32_t *ww_busy);
+
 static void port_watchdog_emit_telemetry(
     uint64_t frame_count,
     int stalled,
@@ -333,30 +335,42 @@ static void port_watchdog_emit_telemetry(
     const char *fg_name = port_fg_bridge_mode_name(port_fg_bridge_get_active_mode());
     const char *up_name = port_fg_bridge_upscaler_name(port_fg_bridge_get_active_upscaler());
 
-    char line[256];
+    char line[320];
     if (stalled) {
+        uint32_t vm_owner = 0u, ww_busy = 0u;
+        uint64_t ww_q = 0u, ww_thaw = 0u;
+        port_ps5_mem_stall_diag(&vm_owner, &ww_q, &ww_thaw, &ww_busy);
         (void)snprintf(
             line,
             sizeof(line),
             "[" PORT_DATA_SLUG "][watchdog] STALL >= %llums frame=%llu fg=%s upscaler=%s "
-            "dmem_free=%lluMiB fmem_free=%lluMiB floor_ok=%d\n",
+            "dmem_free=%lluMiB fmem_free=%lluMiB floor_ok=%d vm_owner=%u ww_q=%llu ww_thaw=%llu ww_busy=%u\n",
             (unsigned long long)stall_ms,
             (unsigned long long)frame_count,
             fg_name,
             up_name,
             dmem_free_mb,
             fmem_free_mb,
-            arena.floor_ok
+            arena.floor_ok,
+            (unsigned)vm_owner,
+            (unsigned long long)ww_q,
+            (unsigned long long)ww_thaw,
+            (unsigned)ww_busy
         );
         if (rt_log != NULL) {
             rt_log(
-                "watchdog: STALL >= %llums frame=%llu fg=%s upscaler=%s dmem_free=%lluMiB fmem_free=%lluMiB",
+                "watchdog: STALL >= %llums frame=%llu fg=%s upscaler=%s dmem_free=%lluMiB fmem_free=%lluMiB "
+                "vm_owner=%u ww_q=%llu ww_thaw=%llu ww_busy=%u",
                 (unsigned long long)stall_ms,
                 (unsigned long long)frame_count,
                 fg_name,
                 up_name,
                 dmem_free_mb,
-                fmem_free_mb
+                fmem_free_mb,
+                (unsigned)vm_owner,
+                (unsigned long long)ww_q,
+                (unsigned long long)ww_thaw,
+                (unsigned)ww_busy
             );
         }
     } else {

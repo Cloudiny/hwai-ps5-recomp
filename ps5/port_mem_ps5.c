@@ -148,6 +148,16 @@ static volatile int g_range_count = 0;
 static pthread_mutex_t g_vm_mu = PTHREAD_MUTEX_INITIALIZER;
 static volatile uint32_t g_vm_owner_tid = 0u;
 static volatile int g_demand_commit = 1;
+static volatile uint64_t g_ww_queries = 0u;
+static volatile uint64_t g_ww_thaws = 0u;
+static volatile uint32_t g_ww_thawing_now = 0u;
+
+void port_ps5_mem_stall_diag(uint32_t *vm_owner, uint64_t *ww_q, uint64_t *ww_thaw, uint32_t *ww_busy) {
+    if (vm_owner) *vm_owner = __atomic_load_n(&g_vm_owner_tid, __ATOMIC_ACQUIRE);
+    if (ww_q) *ww_q = __atomic_load_n(&g_ww_queries, __ATOMIC_RELAXED);
+    if (ww_thaw) *ww_thaw = __atomic_load_n(&g_ww_thaws, __ATOMIC_RELAXED);
+    if (ww_busy) *ww_busy = __atomic_load_n(&g_ww_thawing_now, __ATOMIC_RELAXED);
+}
 
 static inline void vm_lock(void) {
     pthread_mutex_lock(&g_vm_mu);
@@ -412,6 +422,7 @@ int port_ps5_mem_back_range(uint64_t addr, uint64_t n, int require_rw) {
         return 0;
     }
     vm_lock();
+    __atomic_add_fetch(&g_ww_queries, 1u, __ATOMIC_RELAXED);
     PortReservedRange *r = find_range_locked(addr);
     if (!r) {
         vm_unlock();
@@ -493,6 +504,7 @@ int port_ps5_mem_back_import(uint64_t addr, uint64_t n) {
         return 0;
     }
     vm_lock();
+    __atomic_add_fetch(&g_ww_queries, 1u, __ATOMIC_RELAXED);
     PortReservedRange *r = find_range_locked(addr);
     if (!r) {
         vm_unlock();
@@ -591,9 +603,12 @@ static void ps5_fault_signal_handler(int sig, siginfo_t *si, void *uctx) {
                         if (cur == 1u) {
                             uint8_t exp = 1u;
                             if (__atomic_compare_exchange_n(&blk->hw_clean[hp], &exp, 2u, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+                                __atomic_add_fetch(&g_ww_thawing_now, 1u, __ATOMIC_RELAXED);
                                 uint64_t hp_va = align_down_u64(fault_addr, PORT_PG_16K);
                                 (void)sceKernelMprotect((void *)(uintptr_t)hp_va, (size_t)PORT_PG_16K, PORT_HW_PROT_RW);
                                 __atomic_store_n(&blk->hw_clean[hp], 0u, __ATOMIC_RELEASE);
+                                __atomic_sub_fetch(&g_ww_thawing_now, 1u, __ATOMIC_RELAXED);
+                                __atomic_add_fetch(&g_ww_thaws, 1u, __ATOMIC_RELAXED);
                             } else {
                                 while (__atomic_load_n(&blk->hw_clean[hp], __ATOMIC_ACQUIRE) == 2u) {
                                     __asm__ volatile("pause");
@@ -935,6 +950,7 @@ int plat_mem_decommit(uint64_t addr, uint64_t n) {
         return 0;
     }
     vm_lock();
+    __atomic_add_fetch(&g_ww_queries, 1u, __ATOMIC_RELAXED);
     PortReservedRange *r = find_range_locked(addr);
     if (!r || addr + n > r->base + r->size) {
         vm_unlock();
@@ -1007,6 +1023,7 @@ int plat_mem_protect(uint64_t addr, uint64_t n, int prot) {
     }
 
     vm_lock();
+    __atomic_add_fetch(&g_ww_queries, 1u, __ATOMIC_RELAXED);
     PortReservedRange *r = find_range_locked(addr);
     if (!r || addr + n < addr || addr + n > r->base + r->size) {
         vm_unlock();
@@ -1091,6 +1108,7 @@ int plat_mem_state(uint64_t addr, uint64_t limit, uint64_t *end) {
     uint64_t lim = (limit < PORT_PS5_GUEST_VA_LIMIT) ? limit : PORT_PS5_GUEST_VA_LIMIT;
 
     vm_lock();
+    __atomic_add_fetch(&g_ww_queries, 1u, __ATOMIC_RELAXED);
     PortReservedRange *r = find_range_locked(addr);
     if (!r) {
         uint64_t next_start = lim;
@@ -1150,6 +1168,7 @@ uint64_t plat_mem_written(uint64_t addr, uint64_t n, uint64_t *pages, uint64_t m
     }
 
     vm_lock();
+    __atomic_add_fetch(&g_ww_queries, 1u, __ATOMIC_RELAXED);
     PortReservedRange *r = find_range_locked(addr);
     if (!r || !r->watch || addr + n > r->base + r->size) {
         vm_unlock();
