@@ -109,6 +109,9 @@ ALLOWED_REMOTE_PREFIXES: tuple[str, ...] = tuple(
     for root in SUPPORTED_STORAGE_ROOTS
     for prefix in storage_paths(root)
 )
+ALLOWED_FFPKG_PATHS: tuple[str, ...] = tuple(
+    f"{root}/homebrew/{TITLE_ID}.ffpkg" for root in SUPPORTED_STORAGE_ROOTS
+)
 
 PROTECTED_SAVE_PREFIX = f"{REMOTE_DATA_ROOT}/saves"
 PROTECTED_SAVE_PREFIXES: tuple[str, ...] = tuple(
@@ -215,7 +218,9 @@ def assert_safe_remote(remote_path: str) -> str:
         raise ValueError(f"Dot traversal segments are not allowed in remote path: {remote_path!r}")
 
     norm = posixpath.normpath(remote_path)
-    if not any(norm == prefix or norm.startswith(prefix + "/") for prefix in ALLOWED_REMOTE_PREFIXES):
+    if norm not in ALLOWED_FFPKG_PATHS and not any(
+        norm == prefix or norm.startswith(prefix + "/") for prefix in ALLOWED_REMOTE_PREFIXES
+    ):
         raise ValueError(
             f"Remote path {norm!r} is outside allowed prefixes {ALLOWED_REMOTE_PREFIXES}"
         )
@@ -729,8 +734,18 @@ def deploy_ffpkg(
             progress_cb(msg)
 
     with PortFullFtpDeployer(host=host.strip(), port=port, ftp_factory=ftp_factory) as deployer:
-        deployer.mkdir_p(remote_dir)
-        deployer.chmod_777(remote_dir)
+        ftp = deployer._require_ftp()
+        try:
+            ftp.cwd(remote_dir)
+        except ftplib.error_perm:
+            try:
+                ftp.mkd(remote_dir)
+            except ftplib.error_perm:
+                pass
+        try:
+            ftp.sendcmd(f"SITE CHMOD 777 {remote_dir}")
+        except ftplib.error_perm:
+            pass
         size = local_ffpkg.stat().st_size
         _log(f"upload .ffpkg ({size / (1024**3):.2f} GiB): {remote_path}")
         uploaded = [deployer.upload_file(local_ffpkg, remote_path, blocksize=1024 * 1024)]
