@@ -229,7 +229,7 @@ def _write_id_and_manifest_files(
         "base_xlate_id": base_id,
         "effective_ps5_xlate_id": effective_id,
         "xlate_id_file": str(id_path),
-        "ps5_shader_prep_version": 3,
+        "ps5_shader_prep_version": 4,
     }
     if extra_fields:
         manifest.update(extra_fields)
@@ -481,7 +481,7 @@ def prepare_offline_ps5_shader_cache(
             manifest_ver = 0
     if (
         not force
-        and manifest_ver >= 3
+        and manifest_ver >= 4
         and pack_path.is_file()
         and pack_path.stat().st_size > (1 << 20)
         and out_id_path.is_file()
@@ -517,8 +517,38 @@ def prepare_offline_ps5_shader_cache(
         prep_env[f"{SHADER_ENV_PREFIX}_XLATE"] = str(xlate_exe)
         prep_env[f"{SHADER_ENV_PREFIX}_XLATE_ID"] = base_id
         prep_env[f"{SHADER_ENV_PREFIX}_SHADER_CACHE"] = str(target_dir)
+        variants_tsv = PROJECT_ROOT / "docs" / "hwai_shader_variants.tsv"
+        variants_bin = seed_work / "variants.bin"
+        prep_cmd = [str(prep_bin), str(seed_work), str(t_count), str(p_count)]
+        if variants_tsv.is_file():
+            _tex_map = {"1d": 1, "1darray": 2, "buffer": 3, "2d": 4, "2darray": 5, "2dms": 6, "2dmsarray": 7, "3d": 8, "cube": 9, "cubearray": 10}
+            _typ_map = {"float": 0, "sint": 1, "uint": 2}
+            v_recs = bytearray()
+            v_cnt = 0
+            for ln in variants_tsv.read_text(encoding="utf-8").splitlines():
+                if not ln.startswith("V\t"):
+                    continue
+                parts = ln.split("\t")
+                if len(parts) < 4 or len(parts[1]) != 64:
+                    continue
+                deps = json.loads(parts[3])
+                tex, img, fmt, attr, fout = bytearray(32), bytearray(32), bytearray(32), bytearray(32), bytearray(8)
+                for s, t in deps.get("tex", {}).items():
+                    tex[int(s)] = _tex_map.get(t, 0)
+                for s, o in deps.get("img", {}).items():
+                    img[int(s)] = _tex_map.get(o.get("type", ""), 0)
+                    fmt[int(s)] = int(o.get("fmt", 0))
+                for s, t in deps.get("attr", {}).items():
+                    attr[int(s)] = _typ_map.get(t, 0)
+                for s, t in deps.get("fout", {}).items():
+                    fout[int(s)] = _typ_map.get(t, 0)
+                v_recs += bytes.fromhex(parts[1]) + tex + img + fmt + attr + fout
+                v_cnt += 1
+            if v_cnt:
+                variants_bin.write_bytes(struct.pack("<I", v_cnt) + bytes(v_recs))
+                prep_cmd.append(str(variants_bin))
         _log(f"[shaders] Translating seed pack ({t_count} threads, {p_count} workers)...")
-        subprocess.run([str(prep_bin), str(seed_work), str(t_count), str(p_count)], env=prep_env, check=True)
+        subprocess.run(prep_cmd, env=prep_env, check=True)
     else:
         _log("[shaders] note: ps5_shader_prep helper binary not pre-built; seeding shader-cache directory.")
 

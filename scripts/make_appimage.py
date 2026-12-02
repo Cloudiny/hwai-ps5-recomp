@@ -206,6 +206,9 @@ def stage_appdir(
     shutil.copy2(PROJECT_ROOT / "port_config.json", share_root / "port_config.json")
     (share_root / "docs").mkdir(parents=True, exist_ok=True)
     shutil.copy2(PROJECT_ROOT / "docs" / "ps5_vk_caps.json", share_root / "docs" / "ps5_vk_caps.json")
+    variants_tsv = PROJECT_ROOT / "docs" / "hwai_shader_variants.tsv"
+    if variants_tsv.is_file():
+        shutil.copy2(variants_tsv, share_root / "docs" / "hwai_shader_variants.tsv")
     shutil.copy2(PROJECT_ROOT / "LICENSE", share_root / "LICENSE")
     shutil.copy2(PROJECT_ROOT / "README.md", share_root / "README.md")
 
