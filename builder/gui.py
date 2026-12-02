@@ -1387,8 +1387,8 @@ def _build_qt_classes() -> Any:
                 logo_image=Path(logo_txt) if logo_txt and Path(logo_txt).is_file() else None,
             )
             try:
-                generate_port_artwork(sce_sys, opts)
-                generate_ps5_home_dds(sce_sys)
+                generate_port_artwork(sce_sys, options=opts)
+                generate_ps5_home_dds(sce_sys, options=opts)
                 self._log(f"[ok] Applied 512x512 icon0.png + 4K BC7 pic0/pic1.dds -> {sce_sys}")
             except Exception as exc:  # noqa: BLE001
                 self._log(f"[err] Artwork failed: {exc}")
