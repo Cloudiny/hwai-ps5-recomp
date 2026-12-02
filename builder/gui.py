@@ -1540,14 +1540,31 @@ def _build_qt_classes() -> Any:
                         keys_path=None,
                         log_cb=lambda m: emit(65, m),
                     )
+                resolved_shaders_dir: Path | None = None
+                if include_shaders:
+                    if (title_dir / "shader-cache" / "shader-cache.pack").is_file():
+                        resolved_shaders_dir = title_dir / "shader-cache"
+                    else:
+                        resolved_shaders_dir = default_shaders_dir()
                 if use_ffpkg:
                     emit(72, f"[ffpkg] Packing All-in-One UFS2 {TITLE_ID}.ffpkg...")
-                    romfs_idx = PROJECT_ROOT / "build" / "hwai" / "romfs-index.bin"
+                    romfs_idx = next(
+                        (
+                            p
+                            for p in (
+                                title_dir / "romfs-index.bin",
+                                title_dir / ".work" / "build" / "hwai" / "romfs-index.bin",
+                                PROJECT_ROOT / "build" / "hwai" / "romfs-index.bin",
+                            )
+                            if p.is_file()
+                        ),
+                        None,
+                    )
                     ffpkg_out = build_ffpkg(
                         title_dir,
                         game_dir=effective_game,
-                        romfs_index=romfs_idx if romfs_idx.is_file() else None,
-                        shader_cache_dir=default_shaders_dir() if include_shaders else None,
+                        romfs_index=romfs_idx,
+                        shader_cache_dir=resolved_shaders_dir,
                         progress_cb=lambda m: emit(84, m),
                     )
                 else:
@@ -1570,7 +1587,7 @@ def _build_qt_classes() -> Any:
                             int(self.port_spin.value()),
                             title_dir,
                             storage_root=self._storage_root,
-                            shader_cache_dir=default_shaders_dir() if include_shaders else None,
+                            shader_cache_dir=resolved_shaders_dir,
                             game_dir=effective_game,
                             force=self.chk_force.isChecked(),
                             dry_run=self.chk_dry_run.isChecked(),
