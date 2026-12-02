@@ -92,17 +92,59 @@ static void *worker_fn(void *arg) {
                 __atomic_fetch_add(&g_fail_count, 1, __ATOMIC_RELAXED);
                 continue;
             }
-            uint32_t l_len = 0;
+            uint32_t l_len = 0, nvn_stage = 0;
             memcpy(&l_len, l_ctl + 0x704, 4);
+            memcpy(&nvn_stage, l_ctl + 0x714, 4);
             if (!l_len) {
                 __atomic_fetch_add(&g_fail_count, 1, __ATOMIC_RELAXED);
                 continue;
+            }
+            /* Map NVNstage (0=VS,1=FS,2=GS,3=TCS,4=TES,5=CS) -> GFX_STAGE_* */
+            static const int nvn_to_gfx[6] = {
+                GFX_STAGE_VS, GFX_STAGE_FS, GFX_STAGE_GS,
+                GFX_STAGE_TCS, GFX_STAGE_TES, GFX_STAGE_CS,
+            };
+            if (nvn_stage < 6u) {
+                stage = nvn_to_gfx[nvn_stage];
             }
             code_len = l_len;
             ctl = l_ctl;
             code = l_code;
         }
-        const GfxShader *res = gfx_shader_get(stage, ctl, code, code_len, NULL, &def);
+        GfxShaderAnswers a = def;
+        if (stage == GFX_STAGE_CS) {
+            memset(&a, 0, sizeof(a));
+            for (int k = 0; k < 3; ++k) {
+                uint32_t l = 0;
+                memcpy(&l, ctl + 0x748 + 4 * k, 4);
+                a.local[k] = (uint16_t)(l ? l : 1);
+            }
+            memset(a.tex_type, GFX_TEX_BUFFER, sizeof(a.tex_type));
+        }
+        if (stage == GFX_STAGE_GS) {
+            int any_ok = 0;
+            static const uint8_t gs_inputs[5] = {
+                GFX_GEOMETRY_POINTS,
+                GFX_GEOMETRY_LINES,
+                GFX_GEOMETRY_LINES_ADJACENCY,
+                GFX_GEOMETRY_TRIANGLES,
+                GFX_GEOMETRY_TRIANGLES_ADJACENCY,
+            };
+            for (int g = 0; g < 5; ++g) {
+                GfxShaderAnswers ga = a;
+                ga.geometry_input = gs_inputs[g];
+                if (gfx_shader_get(stage, ctl, code, code_len, NULL, &ga)) {
+                    any_ok = 1;
+                }
+            }
+            if (any_ok) {
+                __atomic_fetch_add(&g_ok_count, 1, __ATOMIC_RELAXED);
+            } else {
+                __atomic_fetch_add(&g_fail_count, 1, __ATOMIC_RELAXED);
+            }
+            continue;
+        }
+        const GfxShader *res = gfx_shader_get(stage, ctl, code, code_len, NULL, &a);
         if (res) {
             __atomic_fetch_add(&g_ok_count, 1, __ATOMIC_RELAXED);
         } else {

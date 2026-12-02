@@ -35,7 +35,7 @@ except ImportError:
 ZSTD = b"\x28\xb5\x2f\xfd"
 CONTROL_MAGIC = bytes.fromhex("34127698c9000000")
 BNSH = b"BNSH" + bytes(4)
-STAGE_IDS = {"vs": 0, "ps": 4, "cs": 5}
+STAGE_IDS = {"vs": 0, "tcs": 1, "tes": 2, "gs": 3, "ps": 4, "cs": 5, "auto": 0xFFFFFFFF}
 MAX_FILE = 600 << 20
 SHADER_DIRS = ("Effect/", "Shader/", "Lib/", "Layout/", "UI/", "Pack/")
 KTGL_S2G_KID = 0x7BCD279F
@@ -63,25 +63,29 @@ def _decompress_ktgl_idrk(raw: bytes) -> bytes:
     return bytes(out)
 
 
-def ktgl_s2g_stages(data: bytes):
-    """Yield (stage, control, code) for every NVN2 shader inside a KTGL `_S2G7000` bundle."""
-    if len(data) < 0x40 or data[:4] != b"_S2G":
-        return
+def scan_raw_nvn2_stages(data: bytes):
+    """Yield (stage, control, code) for every contiguous NVN2 control+code pair in *data*."""
     at = 0
     while (at := data.find(CONTROL_MAGIC, at)) >= 0:
         if at + 0x48 > len(data):
             break
         ctl_size, code_len = stage_sizes(data[at : at + 0x48])
         code_at = at + ctl_size
-        if ctl_size < 0x48 or not code_len or code_at + code_len > len(data):
+        if ctl_size < 0x48 or ctl_size > 0x1000 or not code_len or code_at + code_len > len(data):
             at += 8
             continue
         control = data[at : at + ctl_size]
         code = data[code_at : code_at + code_len]
-        stage = stage_of_code(code)
-        if stage:
-            yield stage, control, code
+        stage = stage_of_code(code) or "auto"
+        yield stage, control, code
         at = code_at + code_len
+
+
+def ktgl_s2g_stages(data: bytes):
+    """Yield (stage, control, code) for every NVN2 shader inside a KTGL `_S2G7000` bundle."""
+    if len(data) < 0x40 or data[:4] != b"_S2G":
+        return
+    yield from scan_raw_nvn2_stages(data)
 
 
 def scan_ktgl_romfs(

@@ -229,7 +229,7 @@ def _write_id_and_manifest_files(
         "base_xlate_id": base_id,
         "effective_ps5_xlate_id": effective_id,
         "xlate_id_file": str(id_path),
-        "ps5_shader_prep_version": 2,
+        "ps5_shader_prep_version": 3,
     }
     if extra_fields:
         manifest.update(extra_fields)
@@ -334,6 +334,11 @@ def _augment_seed_nvn2_with_exefs(
                 blob = shader_census.nso_image(mod_path)
                 found: dict[bytes, tuple[str, bytes, bytes, str]] = {}
                 shader_census.walk(blob, f"exefs/{mod_name}", found, errs)
+                for st_name, ctl, code in shader_census.scan_raw_nvn2_stages(blob):
+                    found.setdefault(
+                        hashlib.md5(ctl + code).digest(),
+                        (st_name, ctl, code, f"exefs/{mod_name}"),
+                    )
                 for digest, (st_name, ctl, code, origin) in found.items():
                     extra.setdefault((st_name, digest), (st_name, ctl, code, origin))
             except Exception as exc:
@@ -467,8 +472,16 @@ def prepare_offline_ps5_shader_cache(
 
     pack_path = target_dir / "shader-cache.pack"
     out_id_path = target_dir / f"{XLATE_BIN_NAME}.id"
+    manifest_path = target_dir / "ps5_shader_manifest.json"
+    manifest_ver = 0
+    if manifest_path.is_file():
+        try:
+            manifest_ver = int(json.loads(manifest_path.read_text(encoding="utf-8")).get("ps5_shader_prep_version", 0))
+        except Exception:
+            manifest_ver = 0
     if (
         not force
+        and manifest_ver >= 3
         and pack_path.is_file()
         and pack_path.stat().st_size > (1 << 20)
         and out_id_path.is_file()
