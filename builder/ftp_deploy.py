@@ -537,6 +537,12 @@ def _build_full_upload_plan(
         dirs.extend(extra_dirs)
         plan.extend(prompt_uploads)
 
+    mods_dir = title_dir / "mods"
+    if include_prompts and (mods_dir / "manifest.tsv").is_file():
+        extra_dirs, mod_uploads = _collect_tree_uploads(mods_dir, f"{data_root}/mods")
+        dirs.extend(extra_dirs)
+        plan.extend(mod_uploads)
+
     if include_shaders:
         resolved_shaders: Path | None = None
         if shader_cache_dir is not None and Path(shader_cache_dir).is_dir():
