@@ -1825,19 +1825,24 @@ int64_t plat_file_pread(PlatFile *f, void *buf, uint32_t n, uint64_t off) {
     if (!f || f->fd < 0) {
         return -1;
     }
-    if (n > 0 && (uintptr_t)buf < PORT_PS5_GUEST_VA_LIMIT) {
-        if (!port_ps5_mem_back_range((uint64_t)(uintptr_t)buf, (uint64_t)n, 1)) {
-            return -2;
+    for (int attempt = 0; attempt < 4; ++attempt) {
+        if (n > 0 && (uintptr_t)buf < PORT_PS5_GUEST_VA_LIMIT) {
+            if (!port_ps5_mem_back_range((uint64_t)(uintptr_t)buf, (uint64_t)n, 1)) {
+                return -2;
+            }
+        }
+        ssize_t k;
+        do {
+            k = pread(f->fd, buf, (size_t)n, (off_t)off);
+        } while (k < 0 && errno == EINTR);
+        if (k >= 0) {
+            return (int64_t)k;
+        }
+        if (errno != EFAULT) {
+            return -1;
         }
     }
-    ssize_t k;
-    do {
-        k = pread(f->fd, buf, (size_t)n, (off_t)off);
-    } while (k < 0 && errno == EINTR);
-    if (k >= 0) {
-        return (int64_t)k;
-    }
-    return (errno == EFAULT) ? -2 : -1;
+    return -2;
 }
 
 int plat_file_id(PlatFile *f, PlatFileId *out) {
