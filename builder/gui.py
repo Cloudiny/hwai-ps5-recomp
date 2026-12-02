@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 import tempfile
@@ -449,6 +450,41 @@ def validate_decrypted_input(path_text: str) -> str | None:
     return None
 
 
+def _prefs_path() -> Path:
+    xdg = os.environ.get("XDG_CONFIG_HOME")
+    base = Path(xdg) if xdg else (Path.home() / ".config")
+    return base / APP_NAME / "prefs.json"
+
+
+def _load_saved_lang(default: str = "en") -> str:
+    try:
+        data = json.loads(_prefs_path().read_text(encoding="utf-8"))
+        val = str(data.get("lang", "")).strip().lower()
+        if val in UI_STRINGS:
+            return val
+    except Exception:
+        pass
+    return default
+
+
+def _save_lang(lang: str) -> None:
+    if lang not in UI_STRINGS:
+        return
+    try:
+        p = _prefs_path()
+        p.parent.mkdir(parents=True, exist_ok=True)
+        data: dict[str, Any] = {}
+        if p.is_file():
+            try:
+                data = json.loads(p.read_text(encoding="utf-8"))
+            except Exception:
+                data = {}
+        data["lang"] = lang
+        p.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    except Exception:
+        pass
+
+
 def _build_qt_classes() -> Any:
     from PyQt6.QtCore import QPointF, QRectF, QSize, Qt, QThread, pyqtSignal  # noqa: PLC0415
     from PyQt6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap  # noqa: PLC0415
@@ -690,9 +726,10 @@ def _build_qt_classes() -> Any:
     class PS5HwaiBuilderWindow(QMainWindow):
         """Universal 3-page Zonai Builder GUI for PPSA99202 (Decrypted Only)."""
 
-        def __init__(self, *, lang: str = "es", show_connect_modal: bool = True) -> None:
+        def __init__(self, *, lang: str | None = None, show_connect_modal: bool = True) -> None:
             super().__init__()
-            self._lang = lang if lang in UI_STRINGS else "es"
+            resolved_lang = lang if (lang in UI_STRINGS) else _load_saved_lang("en")
+            self._lang = resolved_lang
             self._worker: TaskWorker | None = None
             self._ps5_connected = False
             self._storage_root = "/mnt/ext1"
@@ -1129,6 +1166,7 @@ def _build_qt_classes() -> Any:
             if lang not in UI_STRINGS:
                 return
             self._lang = lang
+            _save_lang(lang)
             self._apply_lang()
             self._refresh_tree()
 
@@ -1561,7 +1599,7 @@ def _build_qt_classes() -> Any:
 
 def launch_gui(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=f"{APP_TITLE} — {APP_NAME}")
-    parser.add_argument("--lang", choices=("es", "en"), default="es")
+    parser.add_argument("--lang", choices=("es", "en"), default=None)
     parser.add_argument("--no-modal", action="store_true", help="Skip startup PS5 FTP modal")
     args, qt_args = parser.parse_known_args(argv)
 
