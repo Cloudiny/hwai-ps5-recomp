@@ -53,10 +53,26 @@ def _is_exefs_dir(d: Path) -> bool:
     return d.is_dir() and all((d / name).is_file() for name in EXEFS_REQUIRED)
 
 
+def _update_sort_key(path: Path) -> tuple[int, str]:
+    try:
+        return (int(path.name), path.name)
+    except ValueError:
+        return (-1, path.name)
+
+
 def locate_extracted_dump(root: Path, max_depth: int = 3) -> Path | None:
-    """Find a directory containing ``exefs/{main,sdk,rtld,main.npdm}`` under *root*."""
+    """Find a directory containing ``exefs/{main,sdk,rtld,main.npdm}`` under *root*.
+
+    Prefers the highest-version ``updates/<ver>/exefs`` over ``base/exefs`` so
+    `.ffpkg` staging always matches the updated ExeFS compiled into ``eboot.bin``.
+    """
     if not root.is_dir():
         return None
+    updates_dir = root / "updates"
+    if updates_dir.is_dir():
+        for upd in sorted((p for p in updates_dir.iterdir() if p.is_dir()), key=_update_sort_key, reverse=True):
+            if _is_exefs_dir(upd / "exefs"):
+                return upd
     if _is_exefs_dir(root / "exefs"):
         return root
     queue: list[tuple[Path, int]] = [(root, 0)]
@@ -68,7 +84,13 @@ def locate_extracted_dump(root: Path, max_depth: int = 3) -> Path | None:
             children = sorted(p for p in cur.iterdir() if p.is_dir())
         except OSError:
             continue
+        # Visit updates/ before base/ at every level
+        children.sort(key=lambda p: (0 if p.name.lower() == "updates" else 1, p.name))
         for child in children:
+            if child.name.lower() == "updates":
+                for upd in sorted((p for p in child.iterdir() if p.is_dir()), key=_update_sort_key, reverse=True):
+                    if _is_exefs_dir(upd / "exefs"):
+                        return upd
             if _is_exefs_dir(child / "exefs"):
                 return child
             queue.append((child, depth + 1))
