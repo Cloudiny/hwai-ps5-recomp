@@ -26,7 +26,7 @@ from builder import ENV_PREFIX, env_get  # noqa: E402
 
 DEFAULT_DEST = PROJECT_ROOT / "third_party" / "ps5-sdk"
 DEFAULT_SDK_URL = (
-    "https://gitea.mxlit.com:30008/sojeda/ps5-switch-recomp-template/"
+    "https://github.com/Cloudiny/dkb-ps5-recomp/"
     "releases/download/ps5-kit-v1/ps5-kit-v1.tar.zst"
 )
 DEFAULT_SDK_SHA256 = "57f1c2a98b915eae28435387452bb91979a6b14847ffc9cc42a94903a4596081"
@@ -183,10 +183,10 @@ def download_and_extract_sdk(
                     out_fp.write(chunk)
                     h.update(chunk)
         except urllib.error.HTTPError as exc:
-            if exc.code in (401, 403, 404) and "gitea.mxlit.com" in resolved_url and not token:
+            if exc.code in (401, 403, 404) and not token:
                 raise RuntimeError(
-                    f"HTTP {exc.code} downloading {resolved_url}. Set GITEA_TOKEN / PS5_SDK_TOKEN if private, "
-                    "make the Gitea release public, or build from official sources (ps5-payload-dev/sdk + mihawk-99/PS5_Vulkan)."
+                    f"HTTP {exc.code} downloading {resolved_url}. Set PS5_SDK_URL / PS5_SDK_TOKEN if using a custom mirror, "
+                    "or build from official open-source repositories (ps5-payload-dev/sdk + mihawk-99/PS5_Vulkan)."
                 ) from exc
             raise
         actual_sha = h.hexdigest().lower()

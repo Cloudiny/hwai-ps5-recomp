@@ -1,72 +1,82 @@
 # Hyrule Warriors: Age of Imprisonment — Native PS5 Static Recompilation (`PPSA99202`)
 
-Native PlayStation 5 (Fat / Slim, RADV NAVI21 Vulkan 1.4) static recompilation port of *Hyrule Warriors: Age of Imprisonment* (Nintendo Switch 2, Update `196608`), built on top of [`Alano6678/hwaoi-recomp`](https://github.com/Alano6678/hwaoi-recomp) (GPL-3.0-or-later).
+Native PlayStation 5 (Fat / Slim, Mesa RADV NAVI21 Vulkan 1.4, `VK_KHR_display`) static recompilation port of *Hyrule Warriors: Age of Imprisonment* (Nintendo Switch 2, Update `196608`), built on top of [`Alano6678/hwaoi-recomp`](https://github.com/Alano6678/hwaoi-recomp) (GPL-3.0-or-later).
 
-> **Legal Notice / Aviso Legal:** This repository and its AppImage releases contain **zero** copyrighted game files, Nintendo Switch 2 binaries, encryption keys (`prod.keys`), pre-built `eboot.bin`, pre-translated shaders, or artwork from other projects. You must supply your own legally dumped copy of the game.
+**15-Minute Real PS5 Hardware Gameplay:** https://www.youtube.com/watch?v=C5QcrYLld-0
+
+> **Legal Notice / Aviso Legal:** This repository and its AppImage releases contain **ZERO** copyrighted game files, Nintendo Switch 2 binaries, encryption keys (`prod.keys`), pre-built `eboot.bin`, pre-translated shaders, or artwork. You must supply your own legally dumped (**decrypted**) copy of the game.
 
 ---
 
-## Verified Hardware Status (PS5 Fat/Slim · FW 13.59 · RADV NAVI21)
+## Verified Hardware Status (Real PS5 Fat/Slim · RADV NAVI21)
 
-- **Native 60 FPS** in UI, 1080p VP9 cinematics, and 3D forest gameplay (`1920x1080`, `GPU ~3.6 ms`, `Replay ~6.6 ms`, 16 KiB hardware write-watch).
-- **Zero-Copy UMA Import (`SHADOW=0`)** across all NVN2 pools (`~2,548 MiB` DMEM free in 3D, `146–310 MiB` FMEM free).
-- **100% Offline Boot (`TKSPACK1`)** via `shader-cache.pack` (0 misses, `1.60 s` to first frame).
+- **Performance (`1920x1080`):** Runs at **60 FPS** in menus, 1080p VP9 cinematics, and 3D gameplay (with 16 KiB hardware write-watch & zero-copy UMA). In heavy areas with large enemy hordes, framerate can dip to **~40 FPS** and recovers cleanly back to **60 FPS**.
+- **Native PlayStation DualSense Button Prompts:** Non-destructive RomFS overlay (`mods/`) generated locally from your own RomFS — replaces `A/B/X/Y/L/R/ZL/ZR/+/-` across UI menus, tutorials, and all 44 combat combo diamond glyphs with crisp **`✕ ○ □ △ L1 R1 L2 R2 Options Touchpad`** icons.
+- **100% Offline `shader-cache.pack` (`TKSPACK1`):** Automatically generated during Build! Scans all **363 KTGL `_S2G7000` shader bundles** (`1,537` unique NVN2 VS/PS stages) from your RomFS, lowers Ampere → Maxwell, and pre-translates every shader on your PC using exact PS5 RADV Vulkan capabilities before deploying to PS5 — **zero live shader compilation or PC bridge required**.
+- **Zero-Copy UMA Import (`SHADOW=0`):** ~2.2–2.5 GiB DMEM free and ~144–310 MiB FMEM free during 3D gameplay.
 - **Per-User PS5 Saves:** Each PS5 user profile automatically saves to its own isolated folder (`saves/user_<uid>/`).
-- **Custom Zonai PS5 UI:** `L3 + R3` FPS & DMEM/FMEM HUD + `Touchpad + Options` PS5-only settings menu (zero PC-only options).
-- **DualSense:** 1P + 2P local co-op hot-plug, haptic rumble, SixAxis gyro, 48 kHz 5.1 surround audio (`libSceAudioOut` + `hwopus`).
+- **Custom Zonai PS5 UI:** `L3 + R3` FPS & DMEM/FMEM Telemetry HUD + `Touchpad + Options` PS5-only settings menu (zero PC options).
+- **DualSense:** 1P + 2P local co-op hot-plug, rumble, SixAxis gyro, 48 kHz 5.1 surround audio (`libSceAudioOut` + `hwopus`).
+- **Standalone Build (Zero External Third-Party Repos):** Everything required to compile is vendored in-tree — **only the open-source PS5 SDK** (`third_party/ps5-sdk`) is fetched externally.
 
 ---
 
 ## Quick Start (English)
 
-### Prerequisites
+### 1. Prerequisites (Linux x86-64 PC)
 
-1. **Your legal Switch 2 dump** of *Hyrule Warriors: Age of Imprisonment* **Update `196608`** (standalone ~43 GiB folder containing `exefs/` with `main`, `main.npdm`, `rtld`, `sdk`, `subsdk0` and `romfs/`).
-2. **Jailbroken PS5** with:
-   - **ShadowMountPlus** (for `.ffpkg` or loose `/mnt/ext1/homebrew/PPSA99202` mounting), and/or
-   - **ftpsrv** running on port `2121` (for direct FTP deployment).
-3. **Linux x86-64 PC** with `PyQt6` (GUI) and `.NET 10` runtime (`dotnet`, only needed to pack `.ffpkg` UFS2 images).
+- **System packages:** `git`, `python3` (3.11+), `python3-pyqt6`, `python3-pil` (Pillow), `clang`, `clang++`, `ninja-build`, `dotnet-sdk-10.0` (needed for `totk_xlate` shader translation and `.ffpkg` UFS2 packing), and `zstd`.
+- **Your legal decrypted Switch 2 dump** of *Hyrule Warriors: Age of Imprisonment* (**Update `196608`**, ~43 GiB folder containing `exefs/` with `main`, `main.npdm`, `rtld`, `sdk`, `subsdk0` and `romfs/`). Encrypted `.xci` / `.nsp` files and `prod.keys` are **not** accepted.
+- **Cover + Logo images** (any local PNG/JPG) for the PS5 Home Screen icon (`512×512`) and 4K `BC7` background.
+- **Jailbroken PS5** with **ShadowMountPlus** (`.ffpkg` or loose folder mount) and **ftpsrv** on port `2121`.
 
-### Option A — All-in-One `.ffpkg` for ShadowMountPlus (Recommended)
+### 2. Clone, Setup PS5 SDK & Build the AppImage (From Scratch)
 
-1. Launch the Zonai Builder GUI:
-   ```bash
-   ./PS5HwaiBuilder-v0.1.0-linux-x64.AppImage
-   # or from source:
-   python3 -m builder.gui
-   ```
-2. In **1. Game Source**, select your extracted `196608` folder (containing `exefs/` and `romfs/`).
-3. In **2. Display**, keep **`1920x1080` @ `60 Hz`** (recommended for PS5 Fat/Slim 12 GiB DMEM).
-4. Click **Build PS5 Bundle** — builds and signs `out/PPSA99202/eboot.bin` (~191 MiB).
-5. Click **Build .ffpkg (ShadowMount+)** — stages `/app0` (read-only `eboot.bin`, `sce_sys/`, `hwaoi.ini`, `game/exefs/`, packed `game/romfs/romfs.bin`, `romfs-index.bin`, and `shader-cache.pack`), packs `out/PPSA99202.ffpkg` with `UFS2Tool.dll`, and verifies it clean via `fsck_ufs -nf`.
-6. Copy `PPSA99202.ffpkg` to your PS5 storage (`/mnt/ext1`, `/mnt/usb0`, or `/data`), mount it with **ShadowMountPlus**, and launch from the PS5 Home Screen.
-   - All writable data (per-user saves, logs, `hwaoi.ini` overrides, pipeline cache) is automatically stored in **`/data/hwai-ps5/`**.
+```bash
+# 1. Clone the repository (100% self-contained except the PS5 SDK)
+git clone https://github.com/Cloudiny/hwai-ps5-recomp.git
+cd hwai-ps5-recomp
 
-### Option B — Direct Save-Safe FTP Deployment
+# 2. Download and verify the open-source PS5 SDK (only external toolchain download)
+python3 scripts/setup_ps5_sdk.py
 
-1. Start `ftpsrv` on your PS5 and click **Connect & Scan Drives** in `PS5HwaiBuilder`.
-2. Choose your target drive (**`/mnt/ext1` M.2 NVMe** is strongly recommended for the 43 GiB game data; `/data` also works if you have >= 50 GiB free).
-3. Click **Build PS5 Bundle**, then **Deploy to PS5 (FTP)**.
-   - Uploads `eboot.bin`, `sce_module/libc.prx`, and `sce_sys/` (with `param.json` strictly last) to `<storage>/homebrew/PPSA99202/`.
-   - Uploads `game/`, `hwaoi.ini`, and `shader-cache/` to `<storage>/hwai-ps5/`.
-   - **Never modifies or deletes `<storage>/hwai-ps5/saves/`.**
-4. Mount `PPSA99202` in ShadowMountPlus / Itemzflow and launch.
+# 3. Build the Linux Builder AppImage
+python3 scripts/make_appimage.py
+
+# 4. Launch the Builder GUI (defaults to English; remembers your language choice)
+./out/PS5HwaiBuilder-v0.2.0-linux-x64.AppImage
+```
+
+*(You can also download the pre-built `PS5HwaiBuilder-v0.2.0-linux-x64.AppImage` directly from [GitHub Releases](https://github.com/Cloudiny/hwai-ps5-recomp/releases), or run the GUI directly from source with `python3 -m builder.gui`.)*
+
+### 3. Build & Deploy from `PS5HwaiBuilder`
+
+1. **Connect to PS5 (Startup Modal):** Enter your PS5 IP (port `2121`), click **Connect Now**, and pick your target storage (**`/mnt/ext1` M.2 NVMe** recommended for the 43 GiB RomFS; `/data` also works if you have ≥ 55 GiB free). You can also click **Continue Offline** to build locally.
+2. **Tab 1 — Build & Shaders:**
+   - Select your **decrypted** `196608` game folder (`exefs/` + `romfs/`).
+   - Keep **`1920x1080` @ `60 Hz`** (recommended for PS5 Fat/Slim).
+   - Keep **Offline Shader Pack (`shader-cache.pack`)** enabled — during Build, the Builder automatically compiles `totk_xlate` + `ps5_shader_prep`, scans all 363 KTGL `_S2G7000` shader bundles from your RomFS, and pre-translates all **1,537 NVN2 shaders** offline for PS5 RADV.
+   - Check **All-in-One UFS2 `.ffpkg` (ShadowMountPlus)** (recommended) or leave unchecked for direct loose-folder FTP deployment.
+3. **Tab 2 — PS5 Layout & Art (Mandatory):**
+   - Pick your **Cover** and **Logo** images (both are required before Build starts; automatically sized to `512×512` `icon0.png` and `4K BC7` `pic0.dds` / `pic1.dds`).
+4. **Build + Deploy (`✕`):**
+   - All buttons and inputs lock automatically while the pipeline runs.
+   - Builds & signs `eboot.bin`, generates PlayStation DualSense button prompts (`mods/`), translates the complete offline `shader-cache.pack`, packs `PPSA99202.ffpkg` (verified with `fsck_ufs -nf`), and uploads everything to your PS5 over save-safe FTP (never touches `saves/user_<uid>/`).
+5. **Launch on PS5:** Mount `PPSA99202` in **ShadowMountPlus** and launch from the PS5 Home Screen.
 
 ### Per-User PS5 Saves
 
-Every PS5 user profile automatically gets its own save directory resolved via `sceUserServiceGetInitialUser()` before `main()` starts:
+Every PS5 user profile automatically gets its own isolated save directory via `sceUserServiceGetInitialUser()` before `main()` starts:
 
 - **`.ffpkg` install:** `/data/hwai-ps5/saves/user_<uid_hex>/`
 - **FTP install:** `<storage>/hwai-ps5/saves/user_<uid_hex>/`
-
-Multiple users on the same PS5 never overwrite each other's progress. To back up a save, copy the `user_<uid_hex>/` folder over FTP.
 
 ### In-Game PS5 Controls & Shortcuts
 
 | DualSense Combo | Action |
 |---|---|
 | **`L3 + R3`** | Cycle custom Zonai FPS & Telemetry HUD: **Off → Compact Pill → Detailed Graph + DMEM/FMEM Card** |
-| **`Touchpad + Options`** | Open / Close custom **PS5 Zonai Settings Menu** (Resolution, FPS Cap, FSR Sharpness, SMAA, HDR10, DualSense Rumble, SixAxis Gyro, Language, Save `hwaoi.ini`, Exit to PS5 Home) |
+| **`Touchpad + Options`** | Open / Close custom **PS5 Zonai Settings Menu** (Resolution, FPS Cap, FSR Sharpness, SMAA, HDR10, DualSense Rumble, SixAxis Gyro, Language, Save Settings, Exit to PS5 Home) |
 | **`L1 / R1`** *(in menu)* | Switch menu tabs |
 | **`Circle`** *(in menu)* | Close menu |
 
@@ -74,62 +84,44 @@ Multiple users on the same PS5 never overwrite each other's progress. To back up
 
 ## Guía Rápida (Español)
 
-### Requisitos Previos
+### 1. Requisitos Previos (PC Linux x86-64)
 
-1. **Tu volcado legal de Switch 2** de *Hyrule Warriors: Age of Imprisonment* **Update `196608`** (carpeta independiente de ~43 GiB que contiene `exefs/` con `main`, `main.npdm`, `rtld`, `sdk`, `subsdk0` y `romfs/`).
-2. **PS5 con jailbreak** con **ShadowMountPlus** y/o **ftpsrv** (`:2121`).
-3. **PC Linux x86-64** con `PyQt6` (interfaz gráfica) y runtime `.NET 10` (`dotnet`, solo necesario para empaquetar `.ffpkg`).
+- **Paquetes del sistema:** `git`, `python3` (3.11+), `python3-pyqt6`, `python3-pil`, `clang`, `clang++`, `ninja-build`, `dotnet-sdk-10.0` (para traducir shaders con `totk_xlate` y empacar `.ffpkg` UFS2) y `zstd`.
+- **Tu volcado legal desencriptado de Switch 2** de *Hyrule Warriors: Age of Imprisonment* (**Update `196608`**, carpeta de ~43 GiB con `exefs/` y `romfs/`). No se aceptan `.xci`/`.nsp` encriptados ni `prod.keys`.
+- **Imágenes de Cover y Logo** (PNG/JPG locales) para el menú principal de PS5.
+- **PS5 con jailbreak** con **ShadowMountPlus** y **ftpsrv** (`:2121`).
 
-### Opción A — Archivo único `.ffpkg` para ShadowMountPlus (Recomendado)
+### 2. Clonar, Instalar PS5 SDK y Crear la AppImage desde Cero
 
-1. Abre el constructor gráfico Zonai:
-   ```bash
-   ./PS5HwaiBuilder-v0.1.0-linux-x64.AppImage
-   # o desde código fuente:
-   python3 -m builder.gui
-   ```
-2. En **1. Origen del Juego**, selecciona tu carpeta `196608` (con `exefs/` y `romfs/`).
-3. En **2. Pantalla**, deja **`1920x1080` @ `60 Hz`** (recomendado para los 12 GiB de DMEM de PS5 Fat/Slim).
-4. Pulsa **Compilar Paquete PS5** — genera y firma `out/PPSA99202/eboot.bin` (~191 MiB).
-5. Pulsa **Empaquetar .ffpkg (ShadowMount+)** — genera la imagen UFS2 `out/PPSA99202.ffpkg` lista para `/app0` y verificada automáticamente con `fsck_ufs -nf`.
-6. Copia `PPSA99202.ffpkg` a tu PS5 (`/mnt/ext1`, `/mnt/usb0` o `/data`), móntalo con **ShadowMountPlus** y ejecútalo desde el menú principal de PS5.
-   - Todos los datos editables (partidas por usuario, logs, `hwaoi.ini`, caché de pipelines) se guardan automáticamente en **`/data/hwai-ps5/`**.
+```bash
+git clone https://github.com/Cloudiny/hwai-ps5-recomp.git
+cd hwai-ps5-recomp
 
-### Opción B — Despliegue Directo por FTP (Protegiendo Partidas)
+# Descarga y verifica el PS5 SDK open-source (única dependencia externa)
+python3 scripts/setup_ps5_sdk.py
 
-1. Inicia `ftpsrv` en tu PS5 y pulsa **Conectar y Escanear Discos** en `PS5HwaiBuilder`.
-2. Elige tu unidad (**`/mnt/ext1` M.2 NVMe** recomendado para los 43 GiB del juego).
-3. Pulsa **Compilar Paquete PS5** y luego **Desplegar en PS5 (FTP)**.
-   - Jamás borra ni sobreescribe `<storage>/hwai-ps5/saves/`.
-4. Monta `PPSA99202` en ShadowMountPlus / Itemzflow y juega.
+# Genera la AppImage de Linux
+python3 scripts/make_appimage.py
 
-### Partidas Independientes por Usuario de PS5
+# Ejecuta el constructor gráfico
+./out/PS5HwaiBuilder-v0.2.0-linux-x64.AppImage
+```
 
-Cada perfil de usuario en la PS5 tiene su propia carpeta aislada (resuelta con `sceUserServiceGetInitialUser()` antes de `main()`):
+### 3. Qué hace el Builder automáticamente al pulsar Build + Deploy
 
-- **Instalación `.ffpkg`:** `/data/hwai-ps5/saves/user_<uid_hex>/`
-- **Instalación FTP:** `<storage>/hwai-ps5/saves/user_<uid_hex>/`
+1. Compila y firma `eboot.bin` (`PPSA99202`).
+2. Genera el arte de PS5 (`icon0.png` 512×512 + `pic0/pic1.dds` 4K BC7) a partir de tu Cover y Logo.
+3. Genera el overlay no destructivo de **botones de PlayStation DualSense** (`✕ ○ □ △ L1 R1 L2 R2 Options Touchpad`) en `mods/` desde tu propio RomFS.
+4. Genera automáticamente el **`shader-cache.pack` 100% offline** escaneando los 363 paquetes KTGL `_S2G7000` (`1,537` shaders NVN2 traducidos en tu PC con las capacidades exactas de PS5 RADV, sin necesitar puente TCP ni compilación en vivo en la consola).
+5. Empaca `PPSA99202.ffpkg` (verificado con `fsck_ufs -nf`) o sube todo por FTP protegiendo siempre `saves/user_<uid>/`.
 
-Así, varios usuarios en la misma PS5 pueden jugar sin pisarse jamás sus partidas.
+### Rendimiento Verificado en PS5
 
-### Atajos en Juego (DualSense)
-
-- **`L3 + R3`:** Alterna el medidor Zonai de FPS (Apagado → Pill compacto → Tarjeta detallada con gráfica de frametime + DMEM/FMEM).
-- **`Touchpad + Options`:** Abre el menú PS5 exclusivo con temática Zonai (sin opciones de PC) para ajustar resolución, límite de FPS, nitidez FSR, SMAA, HDR10, vibración DualSense, giroscopio SixAxis, idioma y guardar `hwaoi.ini`.
-
----
-
-## Troubleshooting / Preguntas Frecuentes
-
-- **¿Por qué se recomienda `1920x1080` en PS5 Fat/Slim?**
-  Los pools NVN2 del juego ocupan ~5 GiB y la escena 3D carga ~2.5 GiB adicionales; en `1080p` sobran ~2.5 GiB de DMEM libre y el juego corre a 60 FPS estables.
-- **¿Cómo personalizo el ícono y fondo en el menú de PS5?**
-  Usa la pestaña **PS5 Cover & Logo / Portada y Logo PS5** en `PS5HwaiBuilder`: selecciona cualquier PNG/JPG local y el constructor genera automáticamente `icon0.png` y `pic0.dds`/`pic1.dds` en 4K `BC7_UNORM`.
-- **¿Dónde veo los logs si algo falla?**
-  En `<storage>/hwai-ps5/logs/totk.log` y `<storage>/hwai-ps5/logs/port_ps5.log` (`/data/hwai-ps5/logs/` en modo `.ffpkg`).
+- **60 FPS** en menús, cinemáticas VP9 1080p y gameplay 3D (`1920x1080`).
+- En zonas densas con muchos enemigos puede bajar a **~40 FPS** y vuelve a recuperarse a **60 FPS**.
 
 ---
 
 ## License
 
-GPL-3.0-or-later (matching upstream `hwaoi-recomp`). `tools/ufs2tool/` is BSD-2-Clause.
+GPL-3.0-or-later (matching upstream `Alano6678/hwaoi-recomp`). `tools/ufs2tool/` is BSD-2-Clause.

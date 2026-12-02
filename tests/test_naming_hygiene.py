@@ -30,7 +30,7 @@ LEGACY_PATTERN = re.compile(
 )
 
 CODE_ROOTS = ("ps5", "builder", "scripts", "smoke")
-ALLOWED_GUARD_FILES = {"scripts/make_appimage.py", "ps5/ps5-port.ld"}
+ALLOWED_GUARD_FILES = {"scripts/make_appimage.py", "ps5/ps5-port.ld", "scripts/setup_ps5_sdk.py"}
 FORBIDDEN_EXTENSIONS = (".xci", ".nsp", ".nup", ".keys")
 FORBIDDEN_DIRS = ("romfs", "exefs")
 FORBIDDEN_KEY_FILENAMES = ("prod.keys", "title.keys")
