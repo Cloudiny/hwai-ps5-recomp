@@ -162,20 +162,19 @@ def test_repo_has_zero_hygiene_violations() -> None:
     assert violations == [], f"Hygiene violations found: {violations}"
 
 
-def test_bilingual_docs_and_config_exist() -> None:
+def test_public_docs_and_config_exist() -> None:
     for rel in (
         "port_config.json",
         "README.md",
         "CREDITS.md",
-        "docs/GOLDEN_RULE.md",
-        "docs/GOLDEN_RULE.es.md",
         "docs/ps5_vk_caps.json",
     ):
-        assert (PROJECT_ROOT / rel).is_file(), f"Missing required template file: {rel}"
+        assert (PROJECT_ROOT / rel).is_file(), f"Missing required public file: {rel}"
 
-    es_doc = (PROJECT_ROOT / "docs" / "GOLDEN_RULE.es.md").read_text(encoding="utf-8")
-    assert "Regla de Oro" in es_doc
-    assert "Almacenamiento" in es_doc
-    assert "[English](GOLDEN_RULE.md)" in es_doc
-    en_doc = (PROJECT_ROOT / "docs" / "GOLDEN_RULE.md").read_text(encoding="utf-8")
-    assert "[Español](GOLDEN_RULE.es.md)" in en_doc
+    for internal_rel in (
+        "docs/GOLDEN_RULE.md",
+        "docs/GOLDEN_RULE.es.md",
+        "docs/FEASIBILITY_AND_PLAN.md",
+        "docs/FEASIBILITY_AND_PLAN.es.md",
+    ):
+        assert not (PROJECT_ROOT / internal_rel).exists(), f"Internal doc must not ship in public repo: {internal_rel}"
