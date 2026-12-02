@@ -353,3 +353,67 @@ def test_build_ffpkg_stages_romfs_bin_shaders_and_mods(tmp_path: Path, monkeypat
     assert "shader-cache/shader-cache.pack" in staged_files
     assert "mods/manifest.tsv" in staged_files
     assert "mods/b6e28c40/root.rdb" in staged_files
+
+
+def test_deploy_ffpkg_allows_ffpkg_path_and_uploads(tmp_path: Path) -> None:
+    from builder import ftp_deploy
+
+    ffpkg_file = tmp_path / "PPSA99202.ffpkg"
+    ffpkg_file.write_bytes(b"UFS2_TEST_PAYLOAD")
+
+    dry = ftp_deploy.deploy_ffpkg(
+        "127.0.0.1",
+        2121,
+        ffpkg_file,
+        storage_root="/mnt/ext1",
+        dry_run=True,
+    )
+    assert dry.dry_run is True
+    assert dry.uploaded == ["/mnt/ext1/homebrew/PPSA99202.ffpkg"]
+
+    class FakeFtp:
+        def __init__(self) -> None:
+            self.cmds: list[str] = []
+            self.stored: dict[str, bytes] = {}
+
+        def connect(self, host: str, port: int, timeout: float = 30.0) -> None:
+            self.cmds.append(f"CONNECT {host}:{port}")
+
+        def login(self) -> None:
+            self.cmds.append("LOGIN")
+
+        def set_pasv(self, val: bool) -> None:
+            self.cmds.append(f"PASV {val}")
+
+        def cwd(self, path: str) -> None:
+            self.cmds.append(f"CWD {path}")
+
+        def mkd(self, path: str) -> None:
+            self.cmds.append(f"MKD {path}")
+
+        def delete(self, path: str) -> None:
+            self.cmds.append(f"DELE {path}")
+
+        def sendcmd(self, cmd: str) -> str:
+            self.cmds.append(cmd)
+            return "200 OK"
+
+        def storbinary(self, cmd: str, fp, blocksize: int = 8192) -> None:
+            self.cmds.append(cmd)
+            self.stored[cmd.split(" ", 1)[1]] = fp.read()
+
+        def quit(self) -> None:
+            self.cmds.append("QUIT")
+
+    fake = FakeFtp()
+    res = ftp_deploy.deploy_ffpkg(
+        "127.0.0.1",
+        2121,
+        ffpkg_file,
+        storage_root="/mnt/ext1",
+        dry_run=False,
+        ftp_factory=lambda: fake,
+    )
+    assert res.dry_run is False
+    assert res.uploaded == ["/mnt/ext1/homebrew/PPSA99202.ffpkg"]
+    assert fake.stored["/mnt/ext1/homebrew/PPSA99202.ffpkg"] == b"UFS2_TEST_PAYLOAD"
