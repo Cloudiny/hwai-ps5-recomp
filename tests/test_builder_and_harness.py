@@ -290,3 +290,66 @@ def test_zonai_gui_decrypted_only_and_cover_logo_validation(tmp_path: Path, monk
     finally:
         win.close()
         app.processEvents()
+
+
+def test_build_ffpkg_stages_romfs_bin_shaders_and_mods(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import subprocess
+    from builder import ffpkg
+
+    title_dir = tmp_path / "PS5-Build"
+    (title_dir / "sce_module").mkdir(parents=True)
+    (title_dir / "sce_sys").mkdir(parents=True)
+    (title_dir / "game" / "romfs").mkdir(parents=True)
+    (title_dir / "shader-cache").mkdir(parents=True)
+    (title_dir / "mods" / "b6e28c40").mkdir(parents=True)
+
+    (title_dir / "eboot.bin").write_bytes(b"ELF")
+    (title_dir / "sce_module" / "libc.prx").write_bytes(b"PRX")
+    (title_dir / "sce_sys" / "param.json").write_text("{}", encoding="utf-8")
+    (title_dir / "hwaoi.ini").write_text("fps = 60\nxlate = listen://19114\n", encoding="utf-8")
+    (title_dir / "romfs-index.bin").write_bytes(b"IDX")
+    (title_dir / "game" / "romfs" / "romfs.bin").write_bytes(b"MERGED_ROMFS")
+    (title_dir / "shader-cache" / "shader-cache.pack").write_bytes(b"TKSPACK1")
+    (title_dir / "mods" / "manifest.tsv").write_text("root.rdb\tb6e28c40/root.rdb\n", encoding="utf-8")
+    (title_dir / "mods" / "b6e28c40" / "root.rdb").write_bytes(b"RDB")
+
+    game_dir = tmp_path / "update_196608"
+    (game_dir / "exefs").mkdir(parents=True)
+    (game_dir / "exefs" / "main").write_bytes(b"NSO0")
+
+    fake_dll = tmp_path / "UFS2Tool.dll"
+    fake_dll.write_bytes(b"MZ")
+    out_ffpkg = tmp_path / "PPSA99202.ffpkg"
+
+    staged_files: list[str] = []
+
+    def fake_run(cmd: list[str], **kwargs):
+        if "newfs" in cmd:
+            stage = Path(cmd[cmd.index("-D") + 1])
+            staged_files.extend(
+                sorted(str(p.relative_to(stage)) for p in stage.rglob("*") if p.is_file())
+            )
+            ini_text = (stage / "hwaoi.ini").read_text(encoding="utf-8")
+            assert "xlate" not in ini_text
+            Path(cmd[-1]).write_bytes(b"UFS2_IMAGE")
+            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+        return subprocess.CompletedProcess(cmd, 0, stdout="filesystem is clean", stderr="")
+
+    monkeypatch.setattr(ffpkg.shutil, "which", lambda _name: "/usr/bin/dotnet")
+    monkeypatch.setattr(ffpkg.subprocess, "run", fake_run)
+
+    result = ffpkg.build_ffpkg(
+        title_dir,
+        game_dir=game_dir,
+        shader_cache_dir=tmp_path / "missing_default_shaders",
+        out_ffpkg=out_ffpkg,
+        ufs2tool_dll=fake_dll,
+    )
+    assert result == out_ffpkg
+    assert out_ffpkg.read_bytes() == b"UFS2_IMAGE"
+    assert "eboot.bin" in staged_files
+    assert "game/romfs/romfs.bin" in staged_files
+    assert "romfs-index.bin" in staged_files
+    assert "shader-cache/shader-cache.pack" in staged_files
+    assert "mods/manifest.tsv" in staged_files
+    assert "mods/b6e28c40/root.rdb" in staged_files

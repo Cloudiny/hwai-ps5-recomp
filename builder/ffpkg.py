@@ -123,7 +123,15 @@ def build_ffpkg(
 
         n_ex = _link_or_copy_tree(game_dir / "exefs", stage_dir / "game" / "exefs")
 
-        resolved_romfs_bin = Path(romfs_bin) if romfs_bin is not None else (game_dir / "romfs" / "romfs.bin")
+        resolved_romfs_bin = (
+            Path(romfs_bin)
+            if romfs_bin is not None
+            else (
+                (title_dir / "game" / "romfs" / "romfs.bin")
+                if (title_dir / "game" / "romfs" / "romfs.bin").is_file()
+                else (game_dir / "romfs" / "romfs.bin")
+            )
+        )
         if resolved_romfs_bin.is_file():
             _link_or_copy(resolved_romfs_bin, stage_dir / "game" / "romfs" / "romfs.bin")
             romfs_desc = f"packed romfs.bin ({resolved_romfs_bin.stat().st_size / (1024**3):.2f} GiB)"
@@ -133,19 +141,26 @@ def build_ffpkg(
         else:
             raise FileNotFoundError(f"Missing romfs.bin or romfs/ under {game_dir}")
 
-        if romfs_index is not None and Path(romfs_index).is_file():
-            _link_or_copy(Path(romfs_index), stage_dir / "romfs-index.bin")
-        elif (game_dir / "romfs-index.bin").is_file():
-            _link_or_copy(game_dir / "romfs-index.bin", stage_dir / "romfs-index.bin")
+        for idx_cand in (
+            Path(romfs_index) if romfs_index is not None else None,
+            title_dir / "romfs-index.bin",
+            title_dir / ".work" / "build" / "hwai" / "romfs-index.bin",
+            game_dir / "romfs-index.bin",
+        ):
+            if idx_cand is not None and idx_cand.is_file():
+                _link_or_copy(idx_cand, stage_dir / "romfs-index.bin")
+                break
 
         if shader_cache_dir is not None:
             sc = Path(shader_cache_dir)
             pack = sc if sc.is_file() else (sc / "shader-cache.pack")
+            if not pack.is_file():
+                pack = title_dir / "shader-cache" / "shader-cache.pack"
             if pack.is_file():
                 _link_or_copy(pack, stage_dir / "shader-cache" / "shader-cache.pack")
                 log(f"[ffpkg] Bundled offline shader pack: {pack.name} ({pack.stat().st_size / (1024**2):.1f} MiB)")
 
-        mods_src = eboot_dir / "mods"
+        mods_src = title_dir / "mods"
         if (mods_src / "manifest.tsv").is_file():
             n_mods = _link_or_copy_tree(mods_src, stage_dir / "mods")
             log(f"[ffpkg] Bundled RomFS overlay mods/ ({n_mods} files, DualSense prompts)")
