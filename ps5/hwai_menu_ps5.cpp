@@ -533,6 +533,7 @@ static void step_choice(const ChoiceRow &r, int delta) {
         cfg_s("WINDOW_SIZE", r.values[idx]);
     }
     if (r.restart) g_restart_needed = 1;
+    g_save_ok_flag = cfg_save();
 }
 
 static void restore_ps5_defaults(void) {
@@ -590,6 +591,7 @@ static void handle_menu_gamepad(void) {
         return;
     }
     if (newly & SW_A) { /* DualSense Circle -> Close menu */
+        (void)cfg_save();
         menu_toggle();
         return;
     }
