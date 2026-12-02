@@ -575,10 +575,12 @@ def run_build_pipeline(
     if include_prompts and prompts_script.is_file():
         ps_layout = "nintendo" if prompts_layout == "nintendo" else "ps5"
         romfs_sources: list[Path] = []
-        if update_dir is not None and (update_dir / "romfs").is_dir():
-            romfs_sources.append(update_dir / "romfs")
         if (effective_game_dir / "romfs").is_dir():
             romfs_sources.append(effective_game_dir / "romfs")
+        # Also add sibling base/romfs if effective_game_dir is an updates/<ver> folder
+        base_sibling = effective_game_dir.parent.parent / "base" / "romfs"
+        if base_sibling.is_dir() and base_sibling not in romfs_sources:
+            romfs_sources.append(base_sibling)
         if romfs_sources:
             prompts_cmd = [sys.executable, str(prompts_script)]
             for rsrc in romfs_sources:
