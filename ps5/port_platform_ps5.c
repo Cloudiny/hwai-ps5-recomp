@@ -345,9 +345,15 @@ static void ps5_init_user_save_dir_once(void) {
     const char *root = port_ps5_data_root();
     const int ffpkg_ro = ps5_path_readable("/app0/game/exefs/main.npdm");
     const char *asset_root = ffpkg_ro ? "/app0" : root;
-    const char *shader_root = (ffpkg_ro && ps5_path_readable("/app0/shader-cache/shader-cache.pack"))
-                                  ? "/app0"
-                                  : root;
+    char user_shader_pack[360];
+    char user_shader_writable[360];
+    snprintf(user_shader_pack, sizeof(user_shader_pack), "%s/shader-cache/shader-cache.pack", root);
+    snprintf(user_shader_writable, sizeof(user_shader_writable), "%s/shader-cache/.writable", root);
+    const char *shader_root =
+        (!ps5_path_readable(user_shader_pack) && !ps5_path_readable(user_shader_writable) &&
+         ffpkg_ro && ps5_path_readable("/app0/shader-cache/shader-cache.pack"))
+            ? "/app0"
+            : root;
     char saves_root[320];
     char logs_dir[320];
     char tmp_dir[320];

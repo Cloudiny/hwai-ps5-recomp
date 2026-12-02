@@ -65,11 +65,47 @@ typedef struct {
     uint32_t code_len;
 } SeedStage;
 
+typedef struct {
+    uint8_t code_hash[32];
+    uint8_t tex_type[32];
+    uint8_t img_type[32];
+    uint8_t img_format[32];
+    uint8_t attr_type[32];
+    uint8_t frag_out_type[8];
+} VariantRec;
+
 static SeedStage *g_stages;
 static size_t g_n_stages;
+static VariantRec *g_variants;
+static size_t g_n_variants;
 static size_t g_next_idx;
 static size_t g_ok_count;
 static size_t g_fail_count;
+static size_t g_var_count;
+
+static void compute_code_hash(int stage, const uint8_t *ctl, const uint8_t *code, uint32_t length, uint8_t out[32]) {
+    uint32_t c1_off = 0;
+    memcpy(&c1_off, ctl + 0x700, 4);
+    uint32_t c1_len = (c1_off <= length) ? (length - c1_off) : 0;
+    const uint8_t *c1 = code + c1_off;
+    uint64_t len64 = (uint64_t)length;
+    size_t total = 4u + 0x880u + 8u + (size_t)length + 4u + (size_t)c1_len;
+    uint8_t *buf = (uint8_t *)malloc(total);
+    if (!buf) {
+        memset(out, 0, 32);
+        return;
+    }
+    uint8_t *p = buf;
+    uint32_t st32 = (uint32_t)stage;
+    memcpy(p, &st32, 4); p += 4;
+    memcpy(p, ctl, 0x880u); p += 0x880u;
+    memcpy(p, &len64, 8); p += 8;
+    memcpy(p, code, length); p += length;
+    memcpy(p, &c1_len, 4); p += 4;
+    if (c1_len) memcpy(p, c1, c1_len);
+    rt_sha256(buf, total, out);
+    free(buf);
+}
 
 static void *worker_fn(void *arg) {
     (void)arg;
@@ -150,6 +186,23 @@ static void *worker_fn(void *arg) {
         } else {
             __atomic_fetch_add(&g_fail_count, 1, __ATOMIC_RELAXED);
         }
+        if (g_n_variants > 0) {
+            uint8_t ch[32];
+            compute_code_hash(stage, ctl, code, code_len, ch);
+            for (size_t v = 0; v < g_n_variants; ++v) {
+                if (memcmp(g_variants[v].code_hash, ch, 32) == 0) {
+                    GfxShaderAnswers va = a;
+                    memcpy(va.tex_type, g_variants[v].tex_type, 32);
+                    memcpy(va.img_type, g_variants[v].img_type, 32);
+                    memcpy(va.img_format, g_variants[v].img_format, 32);
+                    memcpy(va.attr_type, g_variants[v].attr_type, 32);
+                    memcpy(va.frag_out_type, g_variants[v].frag_out_type, 8);
+                    if (gfx_shader_get(stage, ctl, code, code_len, NULL, &va)) {
+                        __atomic_fetch_add(&g_var_count, 1, __ATOMIC_RELAXED);
+                    }
+                }
+            }
+        }
     }
     return NULL;
 }
@@ -217,6 +270,22 @@ int main(int argc, char **argv) {
         pos += cpad + dpad;
     }
 
+    if (argc >= 5 && argv[4][0]) {
+        FILE *vfp = fopen(argv[4], "rb");
+        if (vfp) {
+            uint32_t vcnt = 0;
+            if (fread(&vcnt, 4, 1, vfp) == 1 && vcnt > 0 && vcnt < 100000u) {
+                g_variants = (VariantRec *)calloc(vcnt, sizeof(VariantRec));
+                if (g_variants) {
+                    size_t got = fread(g_variants, sizeof(VariantRec), vcnt, vfp);
+                    g_n_variants = got;
+                    printf("[ps5_shader_prep] Loaded %zu shader answer variants from %s\n", g_n_variants, argv[4]);
+                }
+            }
+            fclose(vfp);
+        }
+    }
+
     printf("[ps5_shader_prep] Translating %zu NVN2 stages (%d threads, %d xlate procs)...\n",
            g_n_stages, threads, procs);
     fflush(stdout);
@@ -229,9 +298,10 @@ int main(int argc, char **argv) {
         pthread_join(tids[t], NULL);
     }
     free(tids);
+    free(g_variants);
     free(g_stages);
     free(buf);
 
-    printf("[ps5_shader_prep] Done: %zu translated, %zu failed.\n", g_ok_count, g_fail_count);
+    printf("[ps5_shader_prep] Done: %zu translated (+%zu variants), %zu failed.\n", g_ok_count, g_var_count, g_fail_count);
     return (g_ok_count > 0) ? 0 : 1;
 }
