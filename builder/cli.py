@@ -133,17 +133,20 @@ def _appimage_search_roots() -> list[Path]:
 
 
 def resolve_sdk_dir() -> Path:
-    """Resolve PS5 SDK directory via env var, bundled path, or AppImage ancestor dirs."""
+    """Resolve PS5 SDK directory via env var, bundled path, ~/ps5-kit, or AppImage ancestor dirs."""
     env_sdk = env_get("PS5_SDK_SRC")
     if env_sdk:
         return Path(env_sdk).expanduser()
     if SDK_DIR.exists():
         return SDK_DIR
+    home_kit = Path.home() / "ps5-kit"
+    if _is_valid_sdk(home_kit):
+        return home_kit
     if is_appimage_mode():
         for root in _appimage_search_roots():
-            cand = root / "third_party" / "ps5-sdk"
-            if _is_valid_sdk(cand) or cand.exists():
-                return cand
+            for cand in (root / "third_party" / "ps5-sdk", root / "ps5-sdk"):
+                if _is_valid_sdk(cand) or cand.exists():
+                    return cand
     return SDK_DIR
 
 

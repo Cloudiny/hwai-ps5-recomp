@@ -33,16 +33,48 @@ Native PlayStation 5 (Fat / Slim, Mesa RADV NAVI21 Vulkan 1.4, `VK_KHR_display`)
 
 ## Quick Start
 
-### 1. Prerequisites (Linux x86-64 PC)
+### 1. Prerequisites (Linux x86-64 or Windows 10/11 x64 with WSL2)
 
-- **System packages:** `git`, `python3` (3.11+), `python3-pyqt6`, `python3-pil` (Pillow), `clang`, `clang++`, `ninja-build`, `dotnet-sdk-10.0` (needed for `totk_xlate` shader translation and `.ffpkg` UFS2 packing), and `zstd`.
+- **Linux x86-64 host packages:**
+  - **Arch / CachyOS / SteamOS:** `sudo pacman -S --needed git python python-pyqt6 python-pillow clang lld ninja dotnet-sdk zstd`
+  - **Ubuntu / Debian / Mint:** `sudo apt install -y git python3 python3-pyqt6 python3-pil clang lld ninja-build dotnet-sdk-10.0 zstd libzstd-dev`
+  - **Fedora:** `sudo dnf install -y git python3 python3-pyqt6 python3-pillow clang lld ninja-build dotnet-sdk-10.0 zstd`
+- **Windows 10/11 x64 (Portable Desktop Builder):** Extract `PS5HwaiBuilder-v0.3.0-windows-x64.zip` (or the self-contained offline WSL2 ZIP) and launch `PS5HwaiBuilder.exe`. Builds run inside an isolated private WSL2 distribution (`PS5HwaiBuilder-v2`) without touching any personal WSL2 distros. See [docs/windows-offline-release.md](docs/windows-offline-release.md) for packaging instructions.
 - **Your legal decrypted Switch 2 dump** of *Hyrule Warriors: Age of Imprisonment* (**Update `196608`**, ~43 GiB folder containing `exefs/` with `main`, `main.npdm`, `rtld`, `sdk`, `subsdk0` and `romfs/`). Encrypted `.xci` / `.nsp` files and `prod.keys` are **not** accepted.
 - **Cover + Logo images** (any local PNG/JPG) for the PS5 Home Screen icon (`512×512`) and 4K `BC7` background.
 - **Jailbroken PS5** with **ShadowMountPlus** (`.ffpkg` or loose folder mount) and **ftpsrv** on port `2121`.
 
+### 2. Install & Configure the PS5 Homebrew SDK (`ps5-kit`)
+
+This port compiles exclusively with the open-source PS5 Homebrew SDK (`ps5-kit-v1`, assembled from [`ps5-payload-dev/sdk`](https://github.com/ps5-payload-dev/sdk), `pacbrew-repo`, [`mihawk-99/PS5_PayloadSDK`](https://github.com/mihawk-99/PS5_PayloadSDK), `PS5_Vulkan`, `PS5_Mesa`, and LLVM/Clang). **No proprietary Sony SDK is required or supported.**
+
+1. Download and verify `ps5-kit-v1.tar.zst` from this repository's `ps5-kit-v1` release and extract it directly into `~/ps5-kit` (**do not** pass `--strip-components=1` — the archive has `kit/`, `tools/`, and `ref/` at its root):
+   ```bash
+   mkdir -p ~/ps5-kit
+   curl -fLO https://github.com/Cloudiny/hwai-ps5-recomp/releases/download/ps5-kit-v1/ps5-kit-v1.tar.zst
+   curl -fLO https://github.com/Cloudiny/hwai-ps5-recomp/releases/download/ps5-kit-v1/ps5-kit-v1.tar.zst.sha256
+   sha256sum -c ps5-kit-v1.tar.zst.sha256
+   tar --zstd -xf ps5-kit-v1.tar.zst -C ~/ps5-kit
+   ls ~/ps5-kit
+   ```
+2. Verify the extracted tree contains:
+   ```text
+   ~/ps5-kit/
+   ├── kit/
+   │   ├── kit.json
+   │   ├── lib/libvulkan_radeon.ps5.a
+   │   └── sdk/target/lib/libps5platform.a
+   └── tools/bin/{clang, ld.lld, llvm-nm, ps5-native-tool}
+   ```
+3. Configure `ps5-kit` using **any** of these 3 methods (the Builder also auto-detects `~/ps5-kit` and bundled Windows offline SDKs automatically):
+   - **Desktop Builder GUI:** Click **Browse...** next to **PS5 Homebrew SDK (`ps5-kit`)** on Page 1 (status badge switches to `[Ready]` or `[Bundled]`).
+   - **Environment variable:** `export HWAOI_PS5_SDK_SRC=~/ps5-kit`
+   - **Git checkout helper:** `python3 scripts/setup_ps5_sdk.py --sdk-src ~/ps5-kit`
+4. Click **Verify Kit** on first run — it should report the PS5 SDK, `clang`/`ld.lld`/`ps5-native-tool`, `ninja`, `dotnet`, and vendored `third_party/upstream/` all ready.
+
 #### Disk Space Requirements
 
-Because the decrypted RomFS is ~43 GiB, make sure you have enough free space on your Linux build drive **in addition to your decrypted game dump**:
+Because the decrypted RomFS is ~43 GiB, make sure you have enough free space on your build drive **in addition to your decrypted game dump**:
 
 | Item | Size | Notes |
 |---|---|---|
@@ -51,9 +83,9 @@ Because the decrypted RomFS is ~43 GiB, make sure you have enough free space on 
 | **All-in-One `.ffpkg` image** (`PPSA99202.ffpkg`) | **~45 GiB** *(optional)* | Required **on top of** `PS5-Build/` if you enable `.ffpkg` packing (~95–100 GiB total free space recommended on the same filesystem; once deployed/backed up, `PS5-Build/` can be safely deleted) |
 | **PS5 target storage** (`/mnt/ext1` or `/data`) | **~45 GiB** | Plus ~1 GiB in `/data/hwai-ps5/` for Mesa/pipeline caches and per-user saves |
 
-> **Tip:** Keep the output folder and the `.ffpkg` on the same Linux filesystem so staging uses hardlinks (~0 extra bytes). If you only use direct FTP deployment (without `.ffpkg`), ~50 GiB of free space on your PC is sufficient.
+> **Tip:** Keep the output folder and the `.ffpkg` on the same Linux/NTFS filesystem so staging uses hardlinks (~0 extra bytes). If you only use direct FTP deployment (without `.ffpkg`), ~50 GiB of free space on your PC is sufficient.
 
-### 2. Clone, Setup PS5 SDK & Build the AppImage (From Scratch)
+### 3. Build the Linux AppImage or Windows x64 Builder (From Scratch)
 
 ```bash
 # 1. Clone the repository (100% self-contained except the PS5 SDK)
@@ -63,16 +95,18 @@ cd hwai-ps5-recomp
 # 2. Download and verify the open-source PS5 SDK (only external toolchain download)
 python3 scripts/setup_ps5_sdk.py
 
-# 3. Build the Linux Builder AppImage
+# 3a. Build the Linux Builder AppImage
 python3 scripts/make_appimage.py
+./out/PS5HwaiBuilder-v0.3.0-linux-x64.AppImage
 
-# 4. Launch the Builder GUI (defaults to English; remembers your language choice)
-./out/PS5HwaiBuilder-v0.2.0-linux-x64.AppImage
+# 3b. Or cross-package the portable Windows x64 Desktop Builder ZIP (Linux or Windows)
+python3 scripts/make_windows_builder.py
+# -> out/PS5HwaiBuilder-v0.3.0-windows-x64.zip (+ .sha256)
 ```
 
-*(You can also download the pre-built `PS5HwaiBuilder-v0.2.0-linux-x64.AppImage` directly from [GitHub Releases](https://github.com/Cloudiny/hwai-ps5-recomp/releases), or run the GUI directly from source with `python3 -m builder.gui`.)*
+*(You can also download pre-built `PS5HwaiBuilder-v0.3.0-linux-x64.AppImage` and `PS5HwaiBuilder-v0.3.0-windows-x64.zip` archives directly from [GitHub Releases](https://github.com/Cloudiny/hwai-ps5-recomp/releases), or run the GUI directly from source with `python3 -m builder.gui`.)*
 
-### 3. Build & Deploy from `PS5HwaiBuilder`
+### 4. Build & Deploy from `PS5HwaiBuilder`
 
 1. **Connect to PS5 (Startup Modal):** Enter your PS5 IP (port `2121`), click **Connect Now**, and pick your target storage (**`/mnt/ext1` M.2 NVMe** recommended for the 43 GiB RomFS; `/data` also works if you have ≥ 55 GiB free). You can also click **Continue Offline** to build locally.
 2. **Tab 1 — Build & Shaders:**

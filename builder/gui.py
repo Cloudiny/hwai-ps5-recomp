@@ -18,13 +18,18 @@ from builder import (
     APP_NAME,
     APP_TITLE,
     DATA_SLUG,
+    ENV_PREFIX,
     INI_NAME,
+    PORT_SLUG,
     PROJECT_ROOT,
     TITLE_ID,
     __version__,
+    wsl_backend,
 )
 from builder.artwork import ArtworkOptions, generate_port_artwork
 from builder.bc7_dds import generate_ps5_home_dds
+from builder.build_cancel import BuildCancelled, CancelRequest
+from builder.bundled_sdk import ARCHIVE as SDK_ARCHIVE, _looks_like_sdk, resolve_bundled_sdk
 from builder.cli import (
     collect_readiness,
     default_shaders_dir,
@@ -43,6 +48,7 @@ from builder.ftp_deploy import (
     storage_paths,
 )
 from builder.game_source import resolve_game_source
+from builder.progress_detail import detail_from_message
 
 # Decrypted-only extensions allowed in the Builder GUI (no .xci, no prod.keys)
 DECRYPTED_FILE_FILTER = "Decrypted Game (*.nup *.nx *.zip *.7z *.tar *.tar.gz *.tgz *.tar.xz)"
@@ -300,6 +306,11 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "ph_game_input": "Select extracted Update 196608 folder (exefs/ + romfs/) or decrypted archive",
         "btn_browse_file": "Archive...",
         "btn_browse_folder": "Folder...",
+        "lbl_sdk": "PS5 Homebrew SDK (ps5-kit)",
+        "ph_sdk": "Auto-detected (~/ps5-kit or bundled) — or click Browse...",
+        "sdk_bundled": "[Bundled]",
+        "sdk_ready": "[Ready]",
+        "sdk_invalid": "[Missing kit.json / clang]",
         "lbl_output_dir": "Output Bundle Folder (eboot.bin + shader-cache.pack + .ffpkg)",
         "btn_browse": "Browse...",
         "card_preset_title": "PS5 Presets & All-in-One .ffpkg",
@@ -339,9 +350,19 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         # Bottom bar
         "btn_verify": "Verify Kit",
         "btn_ftp_only": "FTP Upload Only",
+        "btn_cancel": "Cancel",
+        "btn_cancelling": "Cancelling...",
         "btn_build": "Build PS5",
         "btn_build_deploy": "Build + Deploy to PS5",
-        "log_ready": f"[hwai-ps5] {APP_NAME} ready ({TITLE_ID}). Select your decrypted Update 196608 folder or connect your PS5.",
+        "log_ready": f"[{DATA_SLUG}] {APP_NAME} v{__version__} ready ({TITLE_ID}). Select your decrypted Update 196608 folder or connect your PS5.",
+        "log_cancelling": "[cancel] Cancellation requested; waiting for active step to stop...",
+        "log_cancelled": "[cancel] {msg}",
+        "log_wsl_verify": f"[WSL2] Checking private {wsl_backend.DISTRO} environment...",
+        "cancel_title": "Cancel Active Build",
+        "cancel_prompt": "How would you like to stop the current build?",
+        "cancel_keep": "Keep Reusable Progress",
+        "cancel_discard": "Discard Partial Output",
+        "cancel_continue": "Continue Building",
         "err_no_game": "Select a decrypted game folder (exefs/ + romfs/) or decrypted archive first.",
         "err_decrypted_only": "Encrypted .xci / .nsp files and prod.keys are not accepted. Provide a decrypted extracted folder (exefs/ + romfs/) or decrypted archive.",
         "err_no_ip": "Enter your PS5 Local IP first (or enable Dry Run).",
@@ -386,6 +407,11 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "ph_game_input": "Selecciona carpeta Update 196608 (exefs/ + romfs/) o archivo desencriptado",
         "btn_browse_file": "Archivo...",
         "btn_browse_folder": "Carpeta...",
+        "lbl_sdk": "SDK Homebrew PS5 (ps5-kit)",
+        "ph_sdk": "Autodetectado (~/ps5-kit o incluido) — o pulsa Explorar...",
+        "sdk_bundled": "[Incluido]",
+        "sdk_ready": "[Listo]",
+        "sdk_invalid": "[Falta kit.json / clang]",
         "lbl_output_dir": "Carpeta de Salida (eboot.bin + shader-cache.pack + .ffpkg)",
         "btn_browse": "Explorar...",
         "card_preset_title": "Ajustes PS5 y .ffpkg Todo-en-Uno",
@@ -425,9 +451,19 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         # Bottom bar
         "btn_verify": "Verificar Kit",
         "btn_ftp_only": "Solo Subir FTP",
+        "btn_cancel": "Cancelar",
+        "btn_cancelling": "Cancelando...",
         "btn_build": "Compilar PS5",
         "btn_build_deploy": "Compilar + Subir a PS5",
-        "log_ready": f"[hwai-ps5] {APP_NAME} listo ({TITLE_ID}). Elige tu carpeta desencriptada Update 196608 o conecta tu PS5.",
+        "log_ready": f"[{DATA_SLUG}] {APP_NAME} v{__version__} listo ({TITLE_ID}). Elige tu carpeta desencriptada Update 196608 o conecta tu PS5.",
+        "log_cancelling": "[cancel] Cancelación solicitada; esperando a que termine el paso actual...",
+        "log_cancelled": "[cancel] {msg}",
+        "log_wsl_verify": f"[WSL2] Verificando entorno privado {wsl_backend.DISTRO}...",
+        "cancel_title": "Cancelar Compilación Activa",
+        "cancel_prompt": "¿Cómo deseas detener la compilación actual?",
+        "cancel_keep": "Conservar Progreso Reutilizable",
+        "cancel_discard": "Descartar Salida Parcial",
+        "cancel_continue": "Seguir Compilando",
         "err_no_game": "Selecciona primero una carpeta desencriptada (exefs/ + romfs/) o archivo desencriptado.",
         "err_decrypted_only": "No se permiten archivos encriptados (.xci / .nsp) ni prod.keys. Usa una carpeta desencriptada (exefs/ + romfs/) o archivo desencriptado.",
         "err_no_ip": "Ingresa primero la IP local de tu PS5 (o activa Simulación).",
@@ -576,6 +612,7 @@ def _build_qt_classes() -> Any:
     class TaskWorker(QThread):
         progress = pyqtSignal(int, str)
         finished_ok = pyqtSignal(object)
+        cancelled = pyqtSignal(str)
         failed = pyqtSignal(str)
 
         def __init__(self, fn: Callable[[Callable[[int, str], None]], Any]) -> None:
@@ -589,6 +626,8 @@ def _build_qt_classes() -> Any:
             try:
                 res = self._fn(self.emit_progress)
                 self.finished_ok.emit(res)
+            except BuildCancelled as exc:
+                self.cancelled.emit(str(exc))
             except Exception as exc:  # noqa: BLE001
                 self.failed.emit(str(exc))
 
@@ -731,6 +770,9 @@ def _build_qt_classes() -> Any:
             resolved_lang = lang if (lang in UI_STRINGS) else _load_saved_lang("en")
             self._lang = resolved_lang
             self._worker: TaskWorker | None = None
+            self._cancel_req: CancelRequest | None = None
+            self._gui_set_sdk_env = False
+            self._task_result_pending = False
             self._ps5_connected = False
             self._storage_root = "/mnt/ext1"
             self._nav_buttons: list[QPushButton] = []
@@ -842,6 +884,19 @@ def _build_qt_classes() -> Any:
             self.progress_bar.hide()
             r_lay.addWidget(self.progress_bar)
 
+            self.detail_label = QLabel()
+            self.detail_label.setObjectName("CardHint")
+            self.detail_label.hide()
+            r_lay.addWidget(self.detail_label)
+
+            self.detail_bar = QProgressBar()
+            self.detail_bar.setObjectName("BuildProgress")
+            self.detail_bar.setFixedHeight(16)
+            self.detail_bar.setRange(0, 100)
+            self.detail_bar.setValue(0)
+            self.detail_bar.hide()
+            r_lay.addWidget(self.detail_bar)
+
             self.log_box = QPlainTextEdit()
             self.log_box.setObjectName("LogBox")
             self.log_box.setReadOnly(True)
@@ -854,6 +909,8 @@ def _build_qt_classes() -> Any:
             self.btn_verify.setIcon(make_ps_icon("square"))
             self.btn_ftp_only = QPushButton()
             self.btn_ftp_only.setIcon(make_ps_icon("circle"))
+            self.btn_cancel = QPushButton()
+            self.btn_cancel.setEnabled(False)
             self.btn_build = QPushButton()
             self.btn_build.setIcon(make_ps_icon("triangle"))
             self.btn_build_deploy = QPushButton()
@@ -862,6 +919,7 @@ def _build_qt_classes() -> Any:
 
             self.btn_verify.clicked.connect(self._on_verify)
             self.btn_ftp_only.clicked.connect(self._on_deploy_only)
+            self.btn_cancel.clicked.connect(self._on_cancel)
             self.btn_build.clicked.connect(lambda: self._on_build(deploy_after=False))
             self.btn_build_deploy.clicked.connect(lambda: self._on_build(deploy_after=True))
 
@@ -869,6 +927,7 @@ def _build_qt_classes() -> Any:
                 b.setIconSize(QSize(18, 18))
             act_row.addWidget(self.btn_verify)
             act_row.addWidget(self.btn_ftp_only)
+            act_row.addWidget(self.btn_cancel)
             act_row.addStretch(1)
             act_row.addWidget(self.btn_build)
             act_row.addWidget(self.btn_build_deploy)
@@ -922,6 +981,22 @@ def _build_qt_classes() -> Any:
             row_game.addWidget(self.btn_browse_folder)
             row_game.addWidget(self.btn_browse_file)
 
+            sdk_hdr = QHBoxLayout()
+            self.lbl_sdk = QLabel()
+            self.lbl_sdk.setObjectName("FieldLabel")
+            self.lbl_sdk_status = QLabel()
+            self.lbl_sdk_status.setObjectName("CardHint")
+            sdk_hdr.addWidget(self.lbl_sdk)
+            sdk_hdr.addStretch(1)
+            sdk_hdr.addWidget(self.lbl_sdk_status)
+            row_sdk = QHBoxLayout()
+            self.sdk_edit = QLineEdit(self._detect_initial_sdk())
+            self.sdk_edit.textChanged.connect(lambda _t: self._sync_sdk_env())
+            self.btn_browse_sdk = QPushButton()
+            self.btn_browse_sdk.clicked.connect(self._browse_sdk)
+            row_sdk.addWidget(self.sdk_edit, 1)
+            row_sdk.addWidget(self.btn_browse_sdk)
+
             self.lbl_output_dir = QLabel()
             self.lbl_output_dir.setObjectName("FieldLabel")
             row_out = QHBoxLayout()
@@ -935,6 +1010,8 @@ def _build_qt_classes() -> Any:
             c1_lay.addWidget(self.c1_hint)
             c1_lay.addWidget(self.lbl_game_input)
             c1_lay.addLayout(row_game)
+            c1_lay.addLayout(sdk_hdr)
+            c1_lay.addLayout(row_sdk)
             c1_lay.addWidget(self.lbl_output_dir)
             c1_lay.addLayout(row_out)
             lay.addWidget(c1)
@@ -1209,6 +1286,10 @@ def _build_qt_classes() -> Any:
             self.game_edit.setPlaceholderText(t["ph_game_input"])
             self.btn_browse_folder.setText(t["btn_browse_folder"])
             self.btn_browse_file.setText(t["btn_browse_file"])
+            self.lbl_sdk.setText(t["lbl_sdk"])
+            self.sdk_edit.setPlaceholderText(t["ph_sdk"])
+            self.btn_browse_sdk.setText(t["btn_browse"])
+            self._sync_sdk_env()
             self.lbl_output_dir.setText(t["lbl_output_dir"])
             self.btn_browse_out.setText(t["btn_browse"])
             self.c2_title.setText(t["card_preset_title"])
@@ -1261,6 +1342,10 @@ def _build_qt_classes() -> Any:
             # Bottom bar
             self.btn_verify.setText(t["btn_verify"])
             self.btn_ftp_only.setText(t["btn_ftp_only"])
+            if self._cancel_req is not None and self._cancel_req.requested():
+                self.btn_cancel.setText(t["btn_cancelling"])
+            else:
+                self.btn_cancel.setText(t["btn_cancel"])
             self.btn_build.setText(t["btn_build"])
             self.btn_build_deploy.setText(t["btn_build_deploy"])
 
@@ -1332,6 +1417,69 @@ def _build_qt_classes() -> Any:
                 self._refresh_tree()
                 self._log(f"[ps5] Connected to {dlg.selected_host}:{dlg.selected_port} (storage={self._storage_root})")
 
+        def _detect_initial_sdk(self) -> str:
+            bundled = resolve_bundled_sdk()
+            if bundled is not None:
+                return str(bundled)
+            env_src = os.environ.get(f"{ENV_PREFIX}_PS5_SDK_SRC", "").strip()
+            if env_src:
+                return env_src
+            home_kit = Path.home() / "ps5-kit"
+            if _looks_like_sdk(home_kit):
+                return str(home_kit)
+            return ""
+
+        def _is_sdk_bundled(self, sdk_path: Path | None) -> bool:
+            if sdk_path is not None:
+                try:
+                    resolved = sdk_path.resolve()
+                    for base in (PROJECT_ROOT, PROJECT_ROOT.parent):
+                        if resolved.is_relative_to(base.resolve()):
+                            return True
+                    app_root = os.environ.get(f"{ENV_PREFIX}_APPIMAGE_ROOT", "").strip()
+                    if app_root and resolved.is_relative_to(Path(app_root).expanduser().resolve()):
+                        return True
+                except OSError:
+                    pass
+            return (PROJECT_ROOT / SDK_ARCHIVE).is_file() or (PROJECT_ROOT.parent / SDK_ARCHIVE).is_file()
+
+        def _selected_sdk(self) -> Path | None:
+            txt = self.sdk_edit.text().strip()
+            return Path(txt).expanduser() if txt else None
+
+        def _sync_sdk_env(self) -> None:
+            t = UI_STRINGS[self._lang]
+            txt = self.sdk_edit.text().strip()
+            if txt:
+                resolved = str(Path(txt).expanduser())
+                os.environ[f"{ENV_PREFIX}_PS5_SDK_SRC"] = resolved
+                os.environ["PS5_SDK_SRC"] = resolved
+                self._gui_set_sdk_env = True
+            elif self._gui_set_sdk_env:
+                os.environ.pop(f"{ENV_PREFIX}_PS5_SDK_SRC", None)
+                os.environ.pop("PS5_SDK_SRC", None)
+                self._gui_set_sdk_env = False
+            sdk_path = self._selected_sdk()
+            if self._is_sdk_bundled(sdk_path) and (sdk_path is None or _looks_like_sdk(sdk_path)):
+                self.lbl_sdk_status.setText(t["sdk_bundled"])
+                self.lbl_sdk_status.setStyleSheet("color: #d8b566; font-weight: 700;")
+            elif sdk_path is not None and _looks_like_sdk(sdk_path):
+                self.lbl_sdk_status.setText(t["sdk_ready"])
+                self.lbl_sdk_status.setStyleSheet("color: #3cd6a0; font-weight: 700;")
+            elif sdk_path is not None:
+                self.lbl_sdk_status.setText(t["sdk_invalid"])
+                self.lbl_sdk_status.setStyleSheet("color: #e67e22; font-weight: 600;")
+            else:
+                self.lbl_sdk_status.setText("")
+                self.lbl_sdk_status.setStyleSheet("")
+
+        def _browse_sdk(self) -> None:
+            start_dir = self.sdk_edit.text().strip() or str(Path.home())
+            d = QFileDialog.getExistingDirectory(self, UI_STRINGS[self._lang]["lbl_sdk"], start_dir)
+            if d:
+                self.sdk_edit.setText(d)
+                self._sync_sdk_env()
+
         def _browse_game_folder(self) -> None:
             d = QFileDialog.getExistingDirectory(self, UI_STRINGS[self._lang]["lbl_game_input"])
             if d:
@@ -1367,9 +1515,17 @@ def _build_qt_classes() -> Any:
             self.log_box.appendPlainText(msg)
 
         def _is_busy(self) -> bool:
-            return self._worker is not None and self._worker.isRunning()
+            return self._task_result_pending or (self._worker is not None and self._worker.isRunning())
+
+        def closeEvent(self, event: Any) -> None:  # noqa: N802
+            if self._is_busy():
+                event.ignore()
+                return
+            super().closeEvent(event)
 
         def _set_busy(self, busy: bool, label: str = "") -> None:
+            t = UI_STRINGS[self._lang]
+            self._task_result_pending = busy
             for b in (
                 self.btn_verify,
                 self.btn_ftp_only,
@@ -1383,16 +1539,79 @@ def _build_qt_classes() -> Any:
                 b.setEnabled(not busy)
             self.stack.setEnabled(not busy)
             if busy:
+                self._cancel_req = CancelRequest()
+                self.btn_cancel.setText(t["btn_cancel"])
+                self.btn_cancel.setEnabled(True)
                 self.progress_bar.setValue(0)
                 self.progress_bar.setFormat(f"%p% · {label}" if label else "%p%")
                 self.progress_bar.show()
             else:
+                self._cancel_req = None
+                self.btn_cancel.setText(t["btn_cancel"])
+                self.btn_cancel.setEnabled(False)
                 self.progress_bar.hide()
+                self.detail_label.clear()
+                self.detail_label.hide()
+                self.detail_bar.setRange(0, 100)
+                self.detail_bar.setValue(0)
+                self.detail_bar.setTextVisible(True)
+                self.detail_bar.setFormat("%p%")
+                self.detail_bar.hide()
 
         def _on_progress(self, pct: int, msg: str) -> None:
             self.progress_bar.setValue(max(0, min(100, pct)))
+            detail = detail_from_message(msg)
+            if detail is not None:
+                done, total, description = detail
+                self.detail_label.setText(description)
+                self.detail_label.show()
+                if total == 0:
+                    self.detail_bar.setRange(0, 0)
+                    self.detail_bar.setTextVisible(False)
+                else:
+                    scale = 1
+                    while total // scale > 2_000_000_000:
+                        scale *= 1024
+                    scaled_total = max(1, total // scale)
+                    scaled_done = min(scaled_total, max(0, done // scale))
+                    self.detail_bar.setRange(0, scaled_total)
+                    self.detail_bar.setValue(scaled_done)
+                    self.detail_bar.setTextVisible(True)
+                    self.detail_bar.setFormat(
+                        f"{100.0 * done / total:.1f}% ({done}/{total})"
+                        if scale == 1
+                        else f"{100.0 * done / total:.1f}%"
+                    )
+                self.detail_bar.show()
             if msg:
                 self._log(msg)
+
+        def _on_cancel(self) -> None:
+            if self._cancel_req is None or self._cancel_req.requested():
+                return
+            t = UI_STRINGS[self._lang]
+            mode = "keep"
+            if sys.platform == "win32":
+                box = QMessageBox(self)
+                box.setWindowTitle(t["cancel_title"])
+                box.setText(t["cancel_prompt"])
+                btn_keep = box.addButton(t["cancel_keep"], QMessageBox.ButtonRole.AcceptRole)
+                btn_discard = box.addButton(t["cancel_discard"], QMessageBox.ButtonRole.DestructiveRole)
+                box.addButton(t["cancel_continue"], QMessageBox.ButtonRole.RejectRole)
+                box.exec()
+                clicked = box.clickedButton()
+                if clicked is btn_discard:
+                    mode = "discard"
+                elif clicked is not btn_keep:
+                    return
+            if self._cancel_req.request(mode):
+                self.btn_cancel.setEnabled(False)
+                self.btn_cancel.setText(t["btn_cancelling"])
+                self._log(t["log_cancelling"])
+
+        def _on_build_cancelled(self, msg: str) -> None:
+            self._set_busy(False)
+            self._log(UI_STRINGS[self._lang]["log_cancelled"].format(msg=msg))
 
         def _on_fetch_art_url(self) -> None:
             url = self.url_edit.text().strip()
@@ -1419,10 +1638,31 @@ def _build_qt_classes() -> Any:
                 QMessageBox.warning(self, TITLE_ID, UI_STRINGS[self._lang]["err_no_art"])
                 return
             title_dir = Path(self.out_edit.text().strip() or str(default_title_dir()))
+            logo_path = Path(logo_txt) if logo_txt and Path(logo_txt).is_file() else None
+            if sys.platform == "win32":
+                if self._is_busy():
+                    return
+                self._set_busy(True, label="Artwork (WSL2)...")
+
+                def _do_artwork(emit: Callable[[int, str], None]) -> Path:
+                    return wsl_backend.generate_artwork(
+                        title_dir,
+                        Path(cover_txt),
+                        logo_path,
+                        progress_cb=emit,
+                    )
+
+                self._worker = TaskWorker(_do_artwork)
+                self._worker.progress.connect(self._on_progress)
+                self._worker.finished_ok.connect(self._on_artwork_done)
+                self._worker.cancelled.connect(self._on_build_cancelled)
+                self._worker.failed.connect(self._on_task_failed)
+                self._worker.start()
+                return
             sce_sys = title_dir / "sce_sys"
             opts = ArtworkOptions(
                 cover_image=Path(cover_txt),
-                logo_image=Path(logo_txt) if logo_txt and Path(logo_txt).is_file() else None,
+                logo_image=logo_path,
             )
             try:
                 generate_port_artwork(sce_sys, options=opts)
@@ -1431,17 +1671,52 @@ def _build_qt_classes() -> Any:
             except Exception as exc:  # noqa: BLE001
                 self._log(f"[err] Artwork failed: {exc}")
 
+        def _on_artwork_done(self, sce_sys: Any) -> None:
+            self._set_busy(False)
+            self._log(f"[ok] Applied 512x512 icon0.png + 4K BC7 pic0/pic1.dds -> {sce_sys}")
+
         def _on_verify(self) -> None:
             if self._is_busy():
                 return
-            report = format_check_report(collect_readiness())
+            self._sync_sdk_env()
+            if sys.platform == "win32":
+                title_dir = Path(self.out_edit.text().strip() or str(default_title_dir()))
+                shaders_dir = title_dir / "shader-cache"
+                sdk_dir = self._selected_sdk()
+                self._set_busy(True, label="Verify Kit (WSL2)...")
+                self._log(UI_STRINGS[self._lang]["log_wsl_verify"])
+
+                def _do_verify(emit: Callable[[int, str], None]) -> dict[str, Any]:
+                    return wsl_backend.collect_readiness(
+                        title_dir,
+                        shaders_dir,
+                        sdk_dir=sdk_dir,
+                        progress_cb=emit,
+                    )
+
+                self._worker = TaskWorker(_do_verify)
+                self._worker.progress.connect(self._on_progress)
+                self._worker.finished_ok.connect(self._on_verify_done)
+                self._worker.cancelled.connect(self._on_build_cancelled)
+                self._worker.failed.connect(self._on_task_failed)
+                self._worker.start()
+                return
+            report, _ = format_check_report(collect_readiness(), lang=self._lang)
             self._log(report)
+
+        def _on_verify_done(self, report: Any) -> None:
+            self._set_busy(False)
+            text, _ = format_check_report(report, lang=self._lang)
+            self._log(text)
 
         def _on_deploy_only(self) -> None:
             if self._is_busy():
                 return
             host = self.ip_edit.text().strip()
+            port = int(self.port_spin.value())
             dry_run = self.chk_dry_run.isChecked()
+            force_upload = self.chk_force.isChecked()
+            storage_root = self._storage_root
             if not dry_run and not host:
                 self._select_page(2)
                 QMessageBox.warning(self, TITLE_ID, UI_STRINGS[self._lang]["err_no_ip"])
@@ -1449,25 +1724,33 @@ def _build_qt_classes() -> Any:
             title_dir = Path(self.out_edit.text().strip() or str(default_title_dir()))
             use_ffpkg = self.chk_ffpkg.isChecked()
             self._set_busy(True, label="FTP Deploy...")
+            cancel_req = self._cancel_req
 
             def _do_deploy(emit: Callable[[int, str], None]) -> Any:
+                if cancel_req is not None and cancel_req.requested():
+                    raise BuildCancelled("FTP deployment cancelled.")
                 if use_ffpkg:
                     ffpkg_path = title_dir.parent / f"{TITLE_ID}.ffpkg"
                     return deploy_ffpkg(
                         host,
-                        int(self.port_spin.value()),
+                        port,
                         ffpkg_path,
-                        storage_root=self._storage_root,
+                        storage_root=storage_root,
                         dry_run=dry_run,
                         progress_cb=lambda m: emit(50, m),
                     )
+                shaders_cand = (
+                    (title_dir / "shader-cache")
+                    if (title_dir / "shader-cache" / "shader-cache.pack").is_file()
+                    else default_shaders_dir()
+                )
                 return deploy_full_title(
                     host,
-                    int(self.port_spin.value()),
+                    port,
                     title_dir,
-                    storage_root=self._storage_root,
-                    shader_cache_dir=default_shaders_dir(),
-                    force=self.chk_force.isChecked(),
+                    storage_root=storage_root,
+                    shader_cache_dir=shaders_cand,
+                    force=force_upload,
                     dry_run=dry_run,
                     progress_cb=lambda m: emit(50, m),
                 )
@@ -1475,6 +1758,7 @@ def _build_qt_classes() -> Any:
             self._worker = TaskWorker(_do_deploy)
             self._worker.progress.connect(self._on_progress)
             self._worker.finished_ok.connect(self._on_deploy_done)
+            self._worker.cancelled.connect(self._on_build_cancelled)
             self._worker.failed.connect(self._on_task_failed)
             self._worker.start()
 
@@ -1488,6 +1772,7 @@ def _build_qt_classes() -> Any:
         def _on_build(self, *, deploy_after: bool) -> None:
             if self._is_busy():
                 return
+            self._sync_sdk_env()
             err_key = validate_decrypted_input(self.game_edit.text())
             if err_key is not None:
                 self._select_page(0)
@@ -1500,13 +1785,19 @@ def _build_qt_classes() -> Any:
                 self._log(f"[warn] {UI_STRINGS[self._lang]['err_need_cover_logo']}")
                 QMessageBox.warning(self, TITLE_ID, UI_STRINGS[self._lang]["err_need_cover_logo"])
                 return
-            if deploy_after and not self.chk_dry_run.isChecked() and not self.ip_edit.text().strip():
+            host = self.ip_edit.text().strip()
+            port = int(self.port_spin.value())
+            dry_run = self.chk_dry_run.isChecked()
+            force_upload = self.chk_force.isChecked()
+            storage_root = self._storage_root
+            if deploy_after and not dry_run and not host:
                 self._select_page(2)
                 QMessageBox.warning(self, TITLE_ID, UI_STRINGS[self._lang]["err_no_ip"])
                 return
 
             game_source = Path(self.game_edit.text().strip()).expanduser()
             title_dir = Path(self.out_edit.text().strip() or str(default_title_dir()))
+            sdk_dir = self._selected_sdk()
             res = str(self.res_combo.currentData() or "1920x1080")
             hz = int(self.fps_combo.currentData() or 60)
             layout = str(self.layout_combo.currentData() or "western")
@@ -1514,91 +1805,132 @@ def _build_qt_classes() -> Any:
             include_shaders = self.chk_pretranslate.isChecked()
             artwork_opts = ArtworkOptions(cover_image=Path(cover_txt), logo_image=Path(logo_txt))
             self._set_busy(True, label="PS5 Build...")
+            cancel_req = self._cancel_req
+
+            def _check_cancel(msg: str = "Build cancelled.") -> None:
+                if cancel_req is not None and cancel_req.requested():
+                    raise BuildCancelled(msg)
 
             def _do_build(emit: Callable[[int, str], None]) -> Any:
-                emit(10, f"[build] Building {TITLE_ID} ({res} @ {hz}Hz, storage={self._storage_root})...")
-                run_build_pipeline(
-                    game_dir=game_source,
-                    title_dir=title_dir,
-                    res=res,
-                    hz=hz,
-                    frame_gen="off",
-                    storage_root=self._storage_root,
-                    include_prompts=True,
-                    prompts_layout=layout,
-                    include_shaders=include_shaders,
-                    artwork_options=artwork_opts,
-                    keys_path=None,
-                    log_cb=lambda m: emit(50, m),
-                )
-                effective_game = game_source
-                if effective_game.is_file() or not (effective_game / "exefs").is_dir():
-                    effective_game = resolve_game_source(
-                        effective_game,
-                        work_dir=title_dir.parent / "extracted-dumps",
-                        upstream_root=resolve_upstream_root(),
-                        keys_path=None,
-                        log_cb=lambda m: emit(65, m),
-                    )
+                _check_cancel("Cancelled before build started.")
+                ffpkg_out: Path | None = None
+                built_target: Path = title_dir / "eboot.bin"
                 resolved_shaders_dir: Path | None = None
-                if include_shaders:
-                    if (title_dir / "shader-cache" / "shader-cache.pack").is_file():
-                        resolved_shaders_dir = title_dir / "shader-cache"
-                    else:
-                        resolved_shaders_dir = default_shaders_dir()
-                if use_ffpkg:
-                    emit(72, f"[ffpkg] Packing All-in-One UFS2 {TITLE_ID}.ffpkg...")
-                    romfs_idx = next(
-                        (
-                            p
-                            for p in (
-                                title_dir / "romfs-index.bin",
-                                title_dir / ".work" / "build" / "hwai" / "romfs-index.bin",
-                                PROJECT_ROOT / "build" / "hwai" / "romfs-index.bin",
-                            )
-                            if p.is_file()
-                        ),
-                        None,
+                effective_game = game_source
+
+                if sys.platform == "win32":
+                    emit(5, f"[WSL2] Starting {TITLE_ID} build ({res} @ {hz}Hz, storage={storage_root})...")
+                    shaders_target = (
+                        (title_dir / "shader-cache")
+                        if title_dir.resolve() != default_title_dir().resolve()
+                        else default_shaders_dir()
                     )
-                    ffpkg_out = build_ffpkg(
-                        title_dir,
-                        game_dir=effective_game,
-                        romfs_index=romfs_idx,
-                        shader_cache_dir=resolved_shaders_dir,
-                        progress_cb=lambda m: emit(84, m),
+                    built_target = wsl_backend.run_full_build(
+                        game_dir=game_source,
+                        title_dir=title_dir,
+                        sdk_dir=sdk_dir,
+                        res=res,
+                        hz=hz,
+                        frame_gen="off",
+                        storage_root=storage_root,
+                        include_prompts=True,
+                        prompts_layout=layout,
+                        include_shaders=include_shaders,
+                        shaders_dir=shaders_target,
+                        cover_image=Path(cover_txt),
+                        logo_image=Path(logo_txt),
+                        pack_ffpkg=use_ffpkg,
+                        progress_cb=lambda pct, m: emit(min(88 if deploy_after else 98, pct), m),
+                        cancel_request=cancel_req,
                     )
+                    if use_ffpkg:
+                        ffpkg_out = built_target
+                    resolved_shaders_dir = shaders_target if include_shaders else None
                 else:
-                    ffpkg_out = None
+                    emit(10, f"[build] Building {TITLE_ID} ({res} @ {hz}Hz, storage={storage_root})...")
+                    built_target = run_build_pipeline(
+                        game_dir=game_source,
+                        title_dir=title_dir,
+                        res=res,
+                        hz=hz,
+                        frame_gen="off",
+                        storage_root=storage_root,
+                        include_prompts=True,
+                        prompts_layout=layout,
+                        include_shaders=include_shaders,
+                        artwork_options=artwork_opts,
+                        keys_path=None,
+                        log_cb=lambda m: emit(50, m),
+                    )
+                    _check_cancel("Build cancelled before .ffpkg packaging.")
+                    if effective_game.is_file() or not (effective_game / "exefs").is_dir():
+                        effective_game = resolve_game_source(
+                            effective_game,
+                            work_dir=title_dir.parent / "extracted-dumps",
+                            upstream_root=resolve_upstream_root(),
+                            keys_path=None,
+                            log_cb=lambda m: emit(65, m),
+                        )
+                    if include_shaders:
+                        if (title_dir / "shader-cache" / "shader-cache.pack").is_file():
+                            resolved_shaders_dir = title_dir / "shader-cache"
+                        else:
+                            resolved_shaders_dir = default_shaders_dir()
+                    if use_ffpkg:
+                        emit(72, f"[ffpkg] Packing All-in-One UFS2 {TITLE_ID}.ffpkg...")
+                        romfs_idx = next(
+                            (
+                                p
+                                for p in (
+                                    title_dir / "romfs-index.bin",
+                                    title_dir / ".work" / "build" / PORT_SLUG / "romfs-index.bin",
+                                    PROJECT_ROOT / "build" / PORT_SLUG / "romfs-index.bin",
+                                )
+                                if p.is_file()
+                            ),
+                            None,
+                        )
+                        ffpkg_out = build_ffpkg(
+                            title_dir,
+                            game_dir=effective_game,
+                            romfs_index=romfs_idx,
+                            shader_cache_dir=resolved_shaders_dir,
+                            progress_cb=lambda m: emit(84, m),
+                        )
+
+                if cancel_req is not None and not cancel_req.finish_build():
+                    raise BuildCancelled("Build cancelled before FTP deployment.")
 
                 if deploy_after:
-                    emit(90, f"[ftp] Deploying to PS5 ({self._storage_root})...")
+                    emit(90, f"[ftp] Deploying to PS5 ({storage_root})...")
                     if use_ffpkg and ffpkg_out is not None:
                         deploy_ffpkg(
-                            self.ip_edit.text().strip(),
-                            int(self.port_spin.value()),
+                            host,
+                            port,
                             ffpkg_out,
-                            storage_root=self._storage_root,
-                            dry_run=self.chk_dry_run.isChecked(),
+                            storage_root=storage_root,
+                            dry_run=dry_run,
                             progress_cb=lambda m: emit(95, m),
                         )
                     else:
                         deploy_full_title(
-                            self.ip_edit.text().strip(),
-                            int(self.port_spin.value()),
+                            host,
+                            port,
                             title_dir,
-                            storage_root=self._storage_root,
+                            storage_root=storage_root,
                             shader_cache_dir=resolved_shaders_dir,
                             game_dir=effective_game,
-                            force=self.chk_force.isChecked(),
-                            dry_run=self.chk_dry_run.isChecked(),
+                            force=force_upload,
+                            dry_run=dry_run,
                             progress_cb=lambda m: emit(95, m),
                         )
                 emit(100, "[ok] Pipeline complete!")
-                return ffpkg_out or (title_dir / "eboot.bin")
+                return ffpkg_out or built_target
 
             self._worker = TaskWorker(_do_build)
             self._worker.progress.connect(self._on_progress)
             self._worker.finished_ok.connect(self._on_build_done)
+            self._worker.cancelled.connect(self._on_build_cancelled)
             self._worker.failed.connect(self._on_task_failed)
             self._worker.start()
 
@@ -1627,6 +1959,9 @@ def launch_gui(argv: list[str] | None = None) -> int:
     win = win_cls(lang=args.lang, show_connect_modal=not args.no_modal)
     win.show()
     return int(app.exec())
+
+
+main = launch_gui
 
 
 if __name__ == "__main__":
