@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -18,6 +18,7 @@ DEFAULT_PORT_CONFIG: dict[str, Any] = {
     "title": "Switch Port Template",
     "app_name": "PS5PortBuilder",
     "title_id": "PPSA99299",
+    "github_repo": "",
     "upstream_repo": "upstream-pc-recomp",
     "data_slug": "port-ps5",
     "ini_name": "port.ini",
@@ -57,6 +58,7 @@ PORT_SLUG: str = str(PORT_CONFIG["slug"])
 APP_TITLE: str = str(PORT_CONFIG["title"])
 APP_NAME: str = str(PORT_CONFIG["app_name"])
 TITLE_ID: str = str(PORT_CONFIG["title_id"])
+GITHUB_REPO: str = str(PORT_CONFIG.get("github_repo", "")).strip()
 UPSTREAM_REPO_NAME: str = str(PORT_CONFIG["upstream_repo"])
 DATA_SLUG: str = str(PORT_CONFIG["data_slug"])
 INI_NAME: str = str(PORT_CONFIG["ini_name"])
@@ -86,6 +88,7 @@ __all__ = [
     "DEFAULT_PORT_CONFIG",
     "ENV_PREFIX",
     "FLEXIBLE_MEMORY_BYTES",
+    "GITHUB_REPO",
     "INI_NAME",
     "PORT_CONFIG",
     "PORT_SLUG",

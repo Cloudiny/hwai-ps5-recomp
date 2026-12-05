@@ -3,6 +3,7 @@
   "title": "Hyrule Warriors: Age of Imprisonment",
   "app_name": "PS5HwaiBuilder",
   "title_id": "PPSA99202",
+  "github_repo": "Cloudiny/hwai-ps5-recomp",
   "upstream_repo": "hwaoi-recomp",
   "data_slug": "hwai-ps5",
   "ini_name": "hwaoi.ini",

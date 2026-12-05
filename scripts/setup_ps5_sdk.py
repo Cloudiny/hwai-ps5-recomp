@@ -22,11 +22,12 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from builder import ENV_PREFIX, env_get  # noqa: E402
+from builder import ENV_PREFIX, GITHUB_REPO, env_get  # noqa: E402
 
 DEFAULT_DEST = PROJECT_ROOT / "third_party" / "ps5-sdk"
+_SDK_REPO = GITHUB_REPO or "Cloudiny/hwai-ps5-recomp"
 DEFAULT_SDK_URL = (
-    "https://github.com/Cloudiny/dkb-ps5-recomp/"
+    f"https://github.com/{_SDK_REPO}/"
     "releases/download/ps5-kit-v1/ps5-kit-v1.tar.zst"
 )
 DEFAULT_SDK_SHA256 = "57f1c2a98b915eae28435387452bb91979a6b14847ffc9cc42a94903a4596081"
