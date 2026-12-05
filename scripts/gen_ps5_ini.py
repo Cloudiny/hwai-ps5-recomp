@@ -89,11 +89,13 @@ def generate_ps5_ini(
     flexible_free = int(mem_mib.get("flexible_free", 696))
 
     if frame_gen == "fsr3":
+        upscaler_value = "fsr3"
         fg_value = "2x"
         fg_by_value = "fsr3"
         vk_present_value = "mailbox"
         fps_limit_value = "60" if hz == 120 else "30"
     else:
+        upscaler_value = "fsr1"
         fg_value = "off"
         fg_by_value = "builtin"
         vk_present_value = "fifo"
@@ -114,7 +116,7 @@ def generate_ps5_ini(
         f"window_size = {res}",
         f"output_res = {res}",
         f"scene_res = {res}",
-        "upscaler = fsr3",
+        f"upscaler = {upscaler_value}",
         "dlss_mode = quality",
         "window_filter = fsr1",
         "sharpness = 80",

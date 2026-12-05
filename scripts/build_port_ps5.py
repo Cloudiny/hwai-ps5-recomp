@@ -986,11 +986,20 @@ def link_and_package(
         if not caps_path.is_file():
             raise FileNotFoundError(f"Missing verified PS5 Vulkan caps JSON: {caps_path}")
         caps_data = json.loads(caps_path.read_text(encoding="utf-8"))
+        detected_xlate_id: str | None = None
+        shader_cache_dir = out_dir / "shader-cache"
+        if shader_cache_dir.is_dir():
+            for id_file in sorted(shader_cache_dir.glob("*.id")):
+                cand = id_file.read_text(encoding="utf-8", errors="ignore").strip().lower()
+                if len(cand) == 64 and all(c in "0123456789abcdef" for c in cand):
+                    detected_xlate_id = cand
+                    break
         ini_text = gen_ps5_ini.generate_ps5_ini(
             caps=caps_data,
             res="1920x1080",
             hz=60,
             frame_gen="off",
+            xlate_id=detected_xlate_id,
             storage_root=storage_root,
         )
         write_if_changed(out_dir / INI_NAME, ini_text)

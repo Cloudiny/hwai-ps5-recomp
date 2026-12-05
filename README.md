@@ -10,10 +10,11 @@ Native PlayStation 5 (Fat / Slim, Mesa RADV NAVI21 Vulkan 1.4, `VK_KHR_display`)
 
 ## Verified Hardware Status (Real PS5 Fat/Slim · RADV NAVI21)
 
-- **Performance (`1920x1080`):** Runs at **60 FPS** in menus, 1080p VP9 cinematics, and 3D gameplay (with 16 KiB hardware write-watch & zero-copy UMA). In heavy areas with large enemy hordes, framerate can dip to **~40 FPS** and recovers cleanly back to **60 FPS**.
-- **Native PlayStation DualSense Button Prompts (`mods/`):** Non-destructive RomFS overlay generated locally from your own RomFS — replaces `A/B/X/Y/L/R/ZL/ZR/+/-` across UI menus, tutorials, and all 44 combat combo diamond glyphs with crisp **`✕ ○ □ △ L1 R1 L2 R2 Options Touchpad`** icons.
-- **Offline `shader-cache.pack` (`TKSPACK1`):** Automatically generated during Build! Scans all **363 KTGL `_S2G7000` RomFS shader bundles** (`1,537` stages) **+ `161` embedded `exefs/main` shaders** (`1,698` unique NVN2 stages), lowers Ampere → Maxwell, applies the metadata-only **`docs/hwai_shader_variants.tsv`** table (non-default texture/attribute/compute variants, zero copyrighted bytecode), and pre-translates them on your PC using exact PS5 RADV Vulkan capabilities (`6,146+` cached files). *(WIP note: later chapters/areas may still encounter additional non-default shader variants not yet in `docs/hwai_shader_variants.tsv` — community PRs adding metadata rows, or optional live capture via `scripts/xlate_tcp_bridge.py`, will expand coverage to 100%.)*
-- **Zero-Copy UMA Import (`SHADOW=0`):** ~2.2–2.5 GiB DMEM free and ~144–310 MiB FMEM free during 3D gameplay.
+- **Performance (`1920x1080`, `upscaler = fsr1`):** Runs at **60 FPS** in menus, 1080p VP9 cinematics, and 3D gameplay (with 16 KiB hardware write-watch & zero-copy UMA). In heavy Musou battles with large enemy hordes, framerate can dip to **~35–50 FPS** and recovers cleanly back to **60 FPS**.
+- **PS5 Stability Hardening:** Includes **677** Switch 2 ARMv8.1 LSE spin-wait / spinlock `rt_spin_gate` patches across `main`, `subsdk0`, and `sdk` (eliminating cooperative scheduling deadlocks), unified PS5 DMEM VRAM pressure eviction, automatic `ps5_heap_trim()` reclamation, and background Zstd NVN command-copy packing (~8× compression).
+- **Native PlayStation DualSense Button Prompts (`mods/`):** Non-destructive RomFS overlay generated locally from your own RomFS — replaces `A/B/X/Y/L/R/ZL/ZR/+/-` across UI menus, tutorials, and 44 combat combo diamond glyphs with crisp **`✕ ○ □ △ L1 R1 L2 R2 Options Touchpad`** icons.
+- **Offline `shader-cache.pack` (`TKSPACK1`):** Automatically generated during Build! Scans all **363 KTGL `_S2G7000` RomFS shader bundles** (`1,537` stages) **+ `161` embedded `exefs/main` shaders** (`1,698` unique NVN2 stages), lowers Ampere → Maxwell, applies the metadata-only **`docs/hwai_shader_variants.tsv`** table (**463** verified non-default texture/attribute/compute variants, zero copyrighted bytecode), and pre-translates them on your PC using exact PS5 RADV Vulkan capabilities.
+- **Zero-Copy UMA Import (`SHADOW=0`):** ~1.0–2.5 GiB DMEM free and ~140–310 MiB FMEM free during extended 3D gameplay.
 - **Per-User PS5 Saves:** Each PS5 user profile automatically saves to its own isolated folder (`saves/user_<uid>/`).
 - **Custom Zonai PS5 UI:** `L3 + R3` FPS & DMEM/FMEM Telemetry HUD + `Touchpad + Options` PS5-only settings menu (zero PC options).
 - **DualSense:** 1P + 2P local co-op hot-plug, rumble, SixAxis gyro, 48 kHz 5.1 surround audio (`libSceAudioOut` + `hwopus`).
@@ -107,6 +108,25 @@ Multiple users on the same PS5 never overwrite each other's progress.
 | **`Touchpad + Options`** | Open / Close custom **PS5 Zonai Settings Menu** (Resolution, FPS Cap, FSR Sharpness, SMAA, HDR10, DualSense Rumble, SixAxis Gyro, Language, Save Settings, Exit to PS5 Home) |
 | **`L1 / R1`** *(in menu)* | Switch menu tabs |
 | **`Circle`** *(in menu)* | Close menu |
+
+---
+
+## Testing Status & Contributing Shader Variants (`.tsv`)
+
+> [!IMPORTANT]
+> **More campaign testing is still needed!** Early chapters and extended 20+ minute battles have been validated on real PS5 hardware with zero hangs/OOMs, but later chapters, bosses, and special attacks still need community playthrough testing (and may trigger additional non-default shader variants not yet listed in `docs/hwai_shader_variants.tsv`).
+
+If you test further into the campaign using the optional live PC shader bridge (`scripts/xlate_tcp_bridge.py`), your PS5 automatically saves metadata for any newly encountered shader variants under `<storage>/hwai-ps5/shader-cache/in/*.in`. You can convert them into **100% legal metadata-only rows** (hashes + texture/attribute types, **zero game bytecode**) and submit a Pull Request or GitHub Issue with the updated `.tsv` for future releases:
+
+```bash
+# Merge captured <storage>/hwai-ps5/shader-cache/in/*.in files into docs/hwai_shader_variants.tsv
+python3 scripts/merge_shader_variants.py --in-dir /path/to/ps5-shader-cache-in/
+
+# Or merge from shader-answers.bin (local file or PS5 FTP)
+python3 scripts/merge_shader_variants.py --file /path/to/shader-answers.bin
+```
+
+Every shared `.tsv` contribution directly improves offline shader coverage and eliminates first-time hitches for everyone in future releases!
 
 ---
 

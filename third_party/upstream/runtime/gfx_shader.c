@@ -418,11 +418,21 @@ static int child_exchange_raw(Svc *v, const char *line, char *reply, size_t repl
     }
 }
 
+static volatile int32_t g_xlate_in_io;
+
 static int child_exchange(Svc *v, const char *line, char *reply, size_t reply_size) {
+    __atomic_add_fetch(&g_xlate_in_io, 1, __ATOMIC_RELAXED);
     uint64_t p0 = perf_begin();   // TOTK_TRACE=perf: render-thread time spent translating
     int ok = child_exchange_raw(v, line, reply, reply_size);
     perf_end(PERF_XLATE, p0);
+    __atomic_sub_fetch(&g_xlate_in_io, 1, __ATOMIC_RELAXED);
     return ok;
+}
+
+void gfx_shader_stall_diag(void) {
+    rt_log("stall-diag[shader]: in_xlate_io=%d n_requests=%lld",
+           (int)__atomic_load_n(&g_xlate_in_io, __ATOMIC_RELAXED),
+           (long long)n_requests);
 }
 
 // Children allowed at run time: TOTK_XLATE_PROCS, default a quarter of the logical processors, 2 to 6. A new scene

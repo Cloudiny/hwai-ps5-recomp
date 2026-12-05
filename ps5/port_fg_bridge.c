@@ -318,6 +318,12 @@ static uint64_t port_watchdog_now_ms(void) {
 }
 
 extern void port_ps5_mem_stall_diag(uint32_t *vm_owner, uint64_t *ww_q, uint64_t *ww_thaw, uint32_t *ww_busy);
+extern void vk_sync_stall_diag(void) __attribute__((weak));
+extern void vk_backend_stall_diag(void) __attribute__((weak));
+extern void gfx_shader_stall_diag(void) __attribute__((weak));
+extern void kern_stall_diag(void) __attribute__((weak));
+extern void nvn_mem_watchdog_diag(uint64_t *copies, uint64_t *copy_mb, uint64_t *rec_mb, uint64_t *pins_mb, uint64_t *reclaim_mb) __attribute__((weak));
+extern int plat_mem_trim(void) __attribute__((weak));
 
 static void port_watchdog_emit_telemetry(
     uint64_t frame_count,
@@ -326,16 +332,32 @@ static void port_watchdog_emit_telemetry(
 ) {
     PortPs5Arena arena;
     memset(&arena, 0, sizeof(arena));
-    const int arena_ok = port_mem_query_arena(&arena);
+    int arena_ok = port_mem_query_arena(&arena);
+    PortPs5HeapInfo hi;
+    memset(&hi, 0, sizeof(hi));
+    const int heap_ok = port_mem_query_heap(&hi);
+    if (plat_mem_trim && ((arena_ok && (arena.dmem_free_bytes >> 20) < 1536ULL) ||
+                          (heap_ok && hi.mapped_bytes > hi.in_use_bytes + (64ULL << 20)))) {
+        if (plat_mem_trim()) {
+            arena_ok = port_mem_query_arena(&arena);
+            (void)port_mem_query_heap(&hi);
+        }
+    }
     const unsigned long long dmem_free_mb =
         arena_ok ? (unsigned long long)(arena.dmem_free_bytes >> 20) : 0ULL;
     const unsigned long long fmem_free_mb =
         arena_ok ? (unsigned long long)(arena.fmem_free_bytes >> 20) : 0ULL;
+    const unsigned long long heap_use_mb = heap_ok ? (unsigned long long)(hi.in_use_bytes >> 20) : 0ULL;
+    const unsigned long long heap_map_mb = heap_ok ? (unsigned long long)(hi.mapped_bytes >> 20) : 0ULL;
+    uint64_t nvn_copies = 0, nvn_copy_mb = 0, nvn_rec_mb = 0, nvn_pins_mb = 0, nvn_recl_mb = 0;
+    if (nvn_mem_watchdog_diag) {
+        nvn_mem_watchdog_diag(&nvn_copies, &nvn_copy_mb, &nvn_rec_mb, &nvn_pins_mb, &nvn_recl_mb);
+    }
 
     const char *fg_name = port_fg_bridge_mode_name(port_fg_bridge_get_active_mode());
     const char *up_name = port_fg_bridge_upscaler_name(port_fg_bridge_get_active_upscaler());
 
-    char line[320];
+    char line[384];
     if (stalled) {
         uint32_t vm_owner = 0u, ww_busy = 0u;
         uint64_t ww_q = 0u, ww_thaw = 0u;
@@ -373,18 +395,27 @@ static void port_watchdog_emit_telemetry(
                 (unsigned)ww_busy
             );
         }
+        if (vk_sync_stall_diag) vk_sync_stall_diag();
+        if (vk_backend_stall_diag) vk_backend_stall_diag();
+        if (gfx_shader_stall_diag) gfx_shader_stall_diag();
+        if (kern_stall_diag) kern_stall_diag();
     } else {
         (void)snprintf(
             line,
             sizeof(line),
-            "[" PORT_DATA_SLUG "][watchdog] frame=%llu fg=%s upscaler=%s "
-            "dmem_free=%lluMiB fmem_free=%lluMiB floor_ok=%d\n",
+            "[" PORT_DATA_SLUG "][watchdog] frame=%llu dmem_free=%lluMiB fmem_free=%lluMiB floor_ok=%d "
+            "heap=%llu/%lluMiB copies=%llu(%lluMiB) pk=%llu/%lluMiB recl=%lluMiB\n",
             (unsigned long long)frame_count,
-            fg_name,
-            up_name,
             dmem_free_mb,
             fmem_free_mb,
-            arena.floor_ok
+            arena.floor_ok,
+            heap_use_mb,
+            heap_map_mb,
+            (unsigned long long)nvn_copies,
+            (unsigned long long)nvn_copy_mb,
+            (unsigned long long)nvn_rec_mb,
+            (unsigned long long)nvn_pins_mb,
+            (unsigned long long)nvn_recl_mb
         );
     }
     /* port_ps5_klog writes to sceKernelDebugOutText and tees to PORT_PS5_LOG_PATH (/data/port-ps5/logs/port.log). */

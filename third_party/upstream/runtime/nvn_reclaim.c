@@ -36,6 +36,12 @@ static void reclaim_main(void *unused) {
         if (!head) tail = NULL;
         plat_mutex_unlock(&lock);
         batch->release(batch->chain);
+#ifdef __PROSPERO__
+        {
+            extern int plat_mem_trim(void) __attribute__((weak));
+            if (batch->bytes >= (4ULL << 20) && plat_mem_trim) (void)plat_mem_trim();
+        }
+#endif
         plat_mutex_lock(&lock);
         stats.copies -= batch->copies;
         stats.bytes -= batch->bytes;

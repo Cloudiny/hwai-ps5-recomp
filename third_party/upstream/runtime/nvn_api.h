@@ -117,7 +117,12 @@ typedef struct { uint64_t addr, size; uint32_t value, pad; } p_clear_buf;
 typedef struct { int32_t compute, table, offset, bytes; uint64_t src; uint32_t w[64]; } p_push_const;
 _Static_assert(sizeof(p_signal_event) == 16 && sizeof(p_report_counter) == 16 && sizeof(p_copy_b2b) == 24 &&
                sizeof(p_update_ub) == 16, "op payload layouts of hle_nvn.c");
+#ifdef __PROSPERO__
+const op_hdr *nvn_op_first_ps5(uint64_t handle);
+static inline const op_hdr *nvn_op_first(uint64_t handle) { return nvn_op_first_ps5(handle); }   // OP_BEGIN
+#else
 static inline const op_hdr *nvn_op_first(uint64_t handle) { return (const op_hdr *)(uintptr_t)handle; }   // OP_BEGIN
+#endif
 static inline const op_hdr *nvn_op_next(const op_hdr *h) { return (const op_hdr *)(const void *)((const uint8_t *)h + h->size); }
 static inline const void *nvn_op_payload(const op_hdr *h) { return h + 1; }
 int nvn_handle_live(uint64_t handle);                      // 1 while the handle's copy exists (its control memory was

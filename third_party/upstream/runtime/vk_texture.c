@@ -561,17 +561,28 @@ static void sweep_pressure(void) {   // tex_lock held
         if (vram_pressure < 0 || vram_pressure > 100) vram_pressure = 90;
         rt_log("vk: released textures under VRAM pressure: %s%d%%", vram_pressure ? "dropped above " : "off", vram_pressure);
     }
-    if (!vram_pressure || !rel_head || submit_epoch & 7) return;   // the budget query every 8 submits
+    if (!vram_pressure || !rel_head) return;
+    static uint64_t last_pct;
+    if ((submit_epoch & 7) && last_pct < 93) return;   // every 8 submits normally; every submit when critical (>=93%)
     uint64_t used, budget;
     int exact;
-    if (!vk_mem_vram(&used, &budget, &exact) || used <= budget / 100 * (uint64_t)vram_pressure) return;
+    if (!vk_mem_vram(&used, &budget, &exact) || !budget) return;
+    last_pct = used / (budget / 100);
+    if (used <= budget / 100 * (uint64_t)vram_pressure) return;
+    int step = (last_pct >= 93) ? 128 : PRESSURE_STEP;
     int dropped = 0;
-    for (Tex *e = rel_head, *next; e && dropped < PRESSURE_STEP; e = next) {
+    for (Tex *e = rel_head, *next; e && dropped < step; e = next) {
         next = e->rel_next;
         if (!e->pub.mirrored || e->pub.gpu_owned || e->gpu_dirty) continue;
         destroy_tex(e);
         dropped++, n_pressure_drops++;
     }
+    static uint64_t pressure_logs;
+    if (dropped && (pressure_logs < 8 || (pressure_logs & 63) == 0)) {
+        rt_log("vk: VRAM pressure (%llu%% of %.0f MiB): evicted %d released textures (kept %d, total evicted %llu)",
+               (unsigned long long)last_pct, budget / 1048576.0, dropped, nreleased, (unsigned long long)n_pressure_drops);
+    }
+    if (dropped) pressure_logs++;
 }
 
 // ---------------------------------------------------------------- uploads

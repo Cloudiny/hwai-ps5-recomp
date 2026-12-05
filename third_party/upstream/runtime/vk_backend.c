@@ -39,6 +39,9 @@ static PlatMutex pl = PLAT_MUTEX_INIT;
 static PlatCond pcv = PLAT_COND_INIT;   // job queued, job taken, job submitted
 static PresentJob job;
 static int pending, busy, present_thread;
+static volatile int g_pres_stage; // 0=wait_job 1=blit 2=sync_submit 3=wait_until 4=flip 5=autosave
+static volatile int g_pimg_stage; // 0=idle 1=tex_get 2=upload_flush 3=wait_pending
+static volatile int g_drain_waiters;
 
 // Sleeps on a high-resolution timer to 1 ms before at, then yields until at: the timer alone wakes up to ~0.5 ms late.
 static void wait_until(uint64_t at) {
@@ -70,6 +73,7 @@ static void present_main(void *arg) {
     uint64_t last = 0, last_queued = 0;
     plat_mutex_lock(&pl);
     for (;;) {
+        __atomic_store_n(&g_pres_stage, 0, __ATOMIC_RELAXED);
         while (!pending) plat_cond_wait(&pcv, &pl);
         PresentJob j = job;
         pending = 0;
@@ -77,7 +81,9 @@ static void present_main(void *arg) {
         plat_cond_broadcast(&pcv);
         plat_mutex_unlock(&pl);
         if (flight_on) vk_thumbs_frame(j.frame);
+        __atomic_store_n(&g_pres_stage, 1, __ATOMIC_RELAXED);
         vk_present_blit(j.image, VK_IMAGE_LAYOUT_GENERAL, j.format, j.w, j.h, j.has_crop ? j.crop : NULL);
+        __atomic_store_n(&g_pres_stage, 2, __ATOMIC_RELAXED);
         uint64_t f = vk_sync_submit(NULL, 0, 0); // no guest reports; this value only covers the blit
         if (j.value && f != j.value)
             rt_fatal("vk: the present of frame %llu signalled %llu, queued as %llu", (unsigned long long)j.frame,
@@ -87,8 +93,10 @@ static void present_main(void *arg) {
         plat_cond_broadcast(&pcv);
         plat_mutex_unlock(&pl);
         uint64_t t0 = kern_now_ns();
+        __atomic_store_n(&g_pres_stage, 3, __ATOMIC_RELAXED);
         if (present_hold()) wait_until(j.at);
         uint64_t t1 = kern_now_ns();
+        __atomic_store_n(&g_pres_stage, 4, __ATOMIC_RELAXED);
         vk_present_flip();
         // TOTK_TRACE=present: one line per present: the host present's interval, the interval of the game's present
         // calls (when the host present went out before back-edge pacing), the wait and how far past its target it went
@@ -99,6 +107,7 @@ static void present_main(void *arg) {
                    j.at && t1 > j.at ? (t1 - j.at) / 1e6 : 0.0);
         last = t1;
         last_queued = j.queued;
+        __atomic_store_n(&g_pres_stage, 5, __ATOMIC_RELAXED);
         vk_pipeline_autosave();   // starts the autosave thread once
         plat_mutex_lock(&pl);
     }
@@ -107,10 +116,21 @@ static void present_main(void *arg) {
 
 void vk_present_drain(void) {
     uint64_t p0 = perf_begin();
+    __atomic_add_fetch(&g_drain_waiters, 1, __ATOMIC_RELAXED);
     plat_mutex_lock(&pl);
     while (pending || busy) plat_cond_wait(&pcv, &pl);
     plat_mutex_unlock(&pl);
+    __atomic_sub_fetch(&g_drain_waiters, 1, __ATOMIC_RELAXED);
     perf_end(PERF_DRAIN, p0);
+}
+
+void vk_backend_stall_diag(void) {
+    rt_log("stall-diag[vk_be]: pres_stage=%d pimg_stage=%d pending=%d busy=%d drain_waiters=%d job_frame=%llu",
+           __atomic_load_n(&g_pres_stage, __ATOMIC_RELAXED),
+           __atomic_load_n(&g_pimg_stage, __ATOMIC_RELAXED),
+           pending, busy,
+           __atomic_load_n(&g_drain_waiters, __ATOMIC_RELAXED),
+           (unsigned long long)job.frame);
 }
 
 // The present after the frame count: resolves the image and hands the blit to the present thread. queued: when the game
@@ -122,8 +142,10 @@ static void present_image(const tex_t *t, const int crop[4], uint64_t at_ns, uin
     vk_mem_census(frame);
     if (vk_dump_armed || vk_dump_polling) vk_dump_present(frame);
     __atomic_store_n(&gfx_counters.validation_errors, (uint64_t)vk_validation_errors_total(), __ATOMIC_RELAXED);
+    __atomic_store_n(&g_pimg_stage, 1, __ATOMIC_RELAXED);
     const VkTexImage *img = vk_texture_get(t);
     if (!img || !(img->aspect & VK_IMAGE_ASPECT_COLOR_BIT)) {
+        __atomic_store_n(&g_pimg_stage, 0, __ATOMIC_RELAXED);
         if (plat_inc32(&n_skipped) <= 8)
             rt_log("vk: present of texture %p (format %#x) skipped: no colour image", (const void *)t, t ? t->d.format : 0);
         if (value) {   // the queued value is still signalled, in order
@@ -139,7 +161,9 @@ static void present_image(const tex_t *t, const int crop[4], uint64_t at_ns, uin
         j.has_crop = 1;
         for (int i = 0; i < 4; i++) j.crop[i] = crop[i];
     }
+    __atomic_store_n(&g_pimg_stage, 2, __ATOMIC_RELAXED);
     vk_upload_flush(0);   // an upload vk_texture_get just recorded goes before the blit
+    __atomic_store_n(&g_pimg_stage, 3, __ATOMIC_RELAXED);
     plat_mutex_lock(&pl);
     if (!present_thread) {
         if (!plat_thread_spawn(present_main, NULL, "vk present", 0)) rt_fatal("vk: cannot start the present thread");
@@ -150,6 +174,7 @@ static void present_image(const tex_t *t, const int crop[4], uint64_t at_ns, uin
     pending = 1;
     plat_cond_broadcast(&pcv);
     plat_mutex_unlock(&pl);
+    __atomic_store_n(&g_pimg_stage, 0, __ATOMIC_RELAXED);
     if (rdoc_active()) { vk_present_drain(); rdoc_after_present(frame); }
 }
 

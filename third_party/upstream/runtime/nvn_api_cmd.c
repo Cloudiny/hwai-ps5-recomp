@@ -247,8 +247,26 @@ static const tex_t *tex_pin(const NVNtexture *nt) {
 // adding control memory again releases the copies recorded there without walking every live copy. 4 KiB pages cost
 // about 500 lookups per AddControlMemory under the exclusive lock (1.4.3 field: 53 calls a frame, 2 MiB ranges, 3.7
 // copies per page), and the recording threads waited on it.
-typedef struct { uint64_t magic, bytes, made_at, used_at; uint32_t deferred, sync_ops; } copy_prefix; // deferred: 0 unknown, 1 none, 2 some
+typedef struct {
+    uint64_t magic, bytes, made_at, used_at;
+    uint32_t deferred, sync_ops;
+#ifdef __PROSPERO__
+    uint8_t *ops; // NULL: ops live inline at (pf + 1); non-NULL: heap buffer freed when Zstd-packed
+#endif
+} copy_prefix; // deferred: 0 unknown, 1 none, 2 some
 _Static_assert(sizeof(copy_prefix) % 8 == 0, "records stay 8-byte aligned");
+
+static inline uint8_t *copy_ops_mut(uint64_t handle) {
+#ifdef __PROSPERO__
+    const copy_prefix *pf = (const copy_prefix *)(uintptr_t)handle - 1;
+    return pf->ops ? pf->ops : (uint8_t *)(uintptr_t)handle;
+#else
+    return (uint8_t *)(uintptr_t)handle;
+#endif
+}
+#ifdef __PROSPERO__
+const op_hdr *nvn_op_first_ps5(uint64_t handle) { return (const op_hdr *)copy_ops_mut(handle); }
+#endif
 enum { COPY_SYNC_KNOWN = 1, COPY_SYNC_WAIT = 2, COPY_SYNC_FENCE = 4 };
 typedef struct { uintptr_t lo, hi; uint8_t *copy; } cmd_copy;
 typedef struct { cmd_copy *v; uint32_t n, cap; } copy_bucket;
@@ -310,7 +328,7 @@ __attribute__((weak)) int nvn_copy_unpack(void *dst, size_t n, const void *src, 
 }
 
 static int pack_enabled(void) {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__PROSPERO__)
     if (__atomic_load_n(&pk_on, __ATOMIC_ACQUIRE) < 0) {
         const char *e = cfg_get("TOTK_COPY_PACK");
         __atomic_store_n(&pk_on, !e || strcmp(e, "0") != 0, __ATOMIC_RELEASE);
@@ -370,8 +388,21 @@ static void copy_free(copy_prefix *pf) {
     uint64_t handle = (uintptr_t)(pf + 1);
     plat_mutex_lock(&pack_lock);
     Pk *k = pk_map.n ? nvn_hm_del(&pk_map, &handle) : NULL;
+#ifdef __PROSPERO__
+    if (k && k->state == PK_PACKED) pk_packed--, pk_raw -= k->alloc, pk_blob -= k->blob_n;
+#else
     if (k && k->state == PK_PACKED) pk_packed--, pk_raw -= k->alloc - PACK_PAGE, pk_blob -= k->blob_n;
+#endif
     plat_mutex_unlock(&pack_lock);
+#ifdef __PROSPERO__
+    free(pf->ops);
+    if (k) {
+        free(k->blob);
+        free(k);
+    }
+    free(pf);
+    return;
+#else
     if (!k) {
         free(pf);
         return;
@@ -379,6 +410,7 @@ static void copy_free(copy_prefix *pf) {
     free(k->blob);
     nvn_pack_pages_free(pf, k->alloc);
     free(k);
+#endif
 }
 
 // The copy at handle is whole and counts as just read. copy_lock held (shared is enough: pack_lock orders this
@@ -392,6 +424,19 @@ static void copy_resident(uint64_t handle) {
         if (k->state == PK_PACKING) k->state = PK_LIVE;   // the packing thread drops its result
         else if (k->state == PK_PACKED) {
             copy_prefix *pf = (copy_prefix *)(uintptr_t)handle - 1;
+#ifdef __PROSPERO__
+            extern int plat_mem_trim(void) __attribute__((weak));
+            uint8_t *ops = malloc((size_t)pf->bytes);
+            if (!ops && plat_mem_trim) {
+                (void)plat_mem_trim();
+                ops = malloc((size_t)pf->bytes);
+            }
+            if (!ops) rt_fatal("nvn: no memory to unpack a recording copy (%zu bytes)", (size_t)pf->bytes);
+            if (!nvn_copy_unpack(ops, (size_t)pf->bytes, k->blob, k->blob_n))
+                rt_fatal("nvn: a packed recording copy does not unpack (%zu bytes)", (size_t)pf->bytes);
+            pf->ops = ops;
+            pk_packed--, pk_raw -= k->alloc, pk_blob -= k->blob_n, pk_unpacks++;
+#else
             uint8_t *tail = (uint8_t *)pf + PACK_PAGE;
             size_t n = sizeof *pf + pf->bytes - PACK_PAGE;
             if (!nvn_pack_pages_restore(tail, k->alloc - PACK_PAGE))
@@ -399,6 +444,7 @@ static void copy_resident(uint64_t handle) {
             if (!nvn_copy_unpack(tail, n, k->blob, k->blob_n))
                 rt_fatal("nvn: a packed recording copy does not unpack (%zu bytes)", n);
             pk_packed--, pk_raw -= k->alloc - PACK_PAGE, pk_blob -= k->blob_n, pk_unpacks++;
+#endif
             free(k->blob);
             k->blob = NULL, k->blob_n = 0, k->state = PK_LIVE;
             pk_queue(handle, k->serial);   // it can be packed again once it is idle again
@@ -409,7 +455,7 @@ static void copy_resident(uint64_t handle) {
 
 // Packs the copy at handle if it is still the queued one, live, idle and not read by a queued submission.
 // Returns 1 when it should go back in the queue (read recently).
-static int pack_one(uint64_t handle, uint64_t serial) {
+static int pack_one(uint64_t handle, uint64_t serial, uint64_t *freed_bytes) {
     int again = 0;
     plat_mutex_lock_shared(&copy_lock);   // the copy cannot be freed while this runs
     copy_prefix *pf = nvn_hm_get(&copy_live, &handle);
@@ -417,6 +463,9 @@ static int pack_one(uint64_t handle, uint64_t serial) {
     plat_mutex_lock(&pack_lock);
     Pk *k = pk_map.n ? nvn_hm_get(&pk_map, &handle) : NULL;
     int go = pf && k && k->serial == serial && k->state == PK_LIVE;
+#ifdef __PROSPERO__
+    if (go && !pf->ops) go = 0;
+#endif
     if (go && (now - k->last_ms < PACK_IDLE_MS || __atomic_load_n(&pf->used_at, __ATOMIC_RELAXED) > replayed ||
                __atomic_load_n(&sync_replays, __ATOMIC_SEQ_CST) > 0))
         go = 0, again = 1;
@@ -424,6 +473,30 @@ static int pack_one(uint64_t handle, uint64_t serial) {
     if (go) k->state = PK_PACKING;
     plat_mutex_unlock(&pack_lock);
     if (go) {
+#ifdef __PROSPERO__
+        const uint8_t *src = pf->ops;
+        size_t n = (size_t)pf->bytes, bound = nvn_copy_pack_bound(n);
+        uint8_t *blob = malloc(bound);
+        size_t z = blob ? nvn_copy_pack(blob, bound, src, n) : 0;
+        int small = z && z <= n / 10 * 7;
+        uint8_t *old_ops = NULL;
+        plat_mutex_lock(&pack_lock);
+        if (k->state == PK_PACKING && __atomic_load_n(&pf->used_at, __ATOMIC_RELAXED) == used && small && pf->ops) {
+            old_ops = pf->ops;
+            pf->ops = NULL;
+            uint8_t *fit = realloc(blob, z);
+            k->blob = fit ? fit : blob, k->blob_n = z, k->state = PK_PACKED;
+            pk_packed++, pk_raw += k->alloc, pk_blob += z, pk_packs++;
+            if (freed_bytes && n > z) *freed_bytes += (uint64_t)(n - z);
+            blob = NULL;
+        } else if (k->state == PK_PACKING) {
+            k->state = small ? PK_LIVE : PK_KEEP;
+            again = small;
+        }
+        plat_mutex_unlock(&pack_lock);
+        free(old_ops);
+        free(blob);
+#else
         uint8_t *tail = (uint8_t *)pf + PACK_PAGE;
         size_t n = sizeof *pf + pf->bytes - PACK_PAGE, bound = nvn_copy_pack_bound(n);
         uint8_t *blob = malloc(bound);
@@ -442,6 +515,7 @@ static int pack_one(uint64_t handle, uint64_t serial) {
         }
         plat_mutex_unlock(&pack_lock);
         free(blob);
+#endif
     }
     plat_mutex_unlock_shared(&copy_lock);
     return again;
@@ -450,6 +524,7 @@ static int pack_one(uint64_t handle, uint64_t serial) {
 static void pack_scan(void) {   // one pass of the packing thread, every PACK_SCAN_MS
     {
         uint64_t now = plat_now_ms();
+        uint64_t freed_bytes = 0;
         for (size_t budget = 1 << 16; budget; budget--) {
             plat_mutex_lock(&pack_lock);
             if (pk_q_head == pk_q_n) {
@@ -465,17 +540,23 @@ static void pack_scan(void) {   // one pass of the packing thread, every PACK_SC
             pk_q_head++;
             int stale = !k || k->serial != e.serial || k->state != PK_LIVE;
             plat_mutex_unlock(&pack_lock);
-            if (!stale && pack_one(e.handle, e.serial)) {
+            if (!stale && pack_one(e.handle, e.serial, &freed_bytes)) {
                 plat_mutex_lock(&pack_lock);
                 pk_queue(e.handle, e.serial);
                 plat_mutex_unlock(&pack_lock);
             }
         }
+#ifdef __PROSPERO__
+        if (freed_bytes >= (8ULL << 20)) {
+            extern int plat_mem_trim(void) __attribute__((weak));
+            if (plat_mem_trim) (void)plat_mem_trim();
+        }
+#endif
     }
 }
 
 static void pack_thread_start(void) {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__PROSPERO__)
     static volatile int32_t started;
     if (__atomic_load_n(&started, __ATOMIC_ACQUIRE) || __atomic_exchange_n(&started, 1, __ATOMIC_ACQ_REL)) return;
     if (!nvn_pack_thread(pack_scan, PACK_SCAN_MS)) {
@@ -483,7 +564,11 @@ static void pack_thread_start(void) {
         rt_log("nvn: no thread to pack idle recording copies; they stay whole");
     } else {
         rt_log("nvn: recording copies of %u KiB or more are packed after %u s unread (TOTK_COPY_PACK=0 keeps them whole)",
+#ifdef __PROSPERO__
+               4u, PACK_IDLE_MS / 1000);
+#else
                PACK_MIN >> 10, PACK_IDLE_MS / 1000);
+#endif
     }
 #endif
 }
@@ -548,10 +633,38 @@ static uint64_t copy_touch(uint64_t handle, uint64_t now, const char *what) {
 // into one host block of its exact size. One allocation and one copy: growing the copy record by record cost the
 // game's main thread about 1 ms a frame in reallocations and small copies (1.4.3, field).
 static uint8_t *flatten_recording(const uint8_t *p, size_t n) {
-    size_t alloc;
-    uint8_t *out = copy_alloc(sizeof(copy_prefix) + n, &alloc);
+    extern int plat_mem_trim(void) __attribute__((weak));
+    size_t alloc = 0;
+    uint8_t *out = NULL;
+#ifdef __PROSPERO__
+    uint8_t *ops = NULL;
+    if (n >= 4096u && n <= PACK_MAX && pack_enabled()) {
+        out = malloc(sizeof(copy_prefix) + sizeof(void *));
+        if (!out && plat_mem_trim) { (void)plat_mem_trim(); out = malloc(sizeof(copy_prefix) + sizeof(void *)); }
+        ops = malloc(n);
+        if (!ops && plat_mem_trim) { (void)plat_mem_trim(); ops = malloc(n); }
+        if (!out || !ops) {
+            free(out);
+            free(ops);
+            rt_fatal("nvn: command copy allocation");
+        }
+        memcpy(ops, p, n);
+        alloc = n;
+    } else {
+        out = malloc(sizeof(copy_prefix) + n);
+        if (!out && plat_mem_trim) { (void)plat_mem_trim(); out = malloc(sizeof(copy_prefix) + n); }
+        if (!out) rt_fatal("nvn: command copy allocation");
+        memcpy(out + sizeof(copy_prefix), p, n);
+    }
+#else
+    out = copy_alloc(sizeof(copy_prefix) + n, &alloc);
+    if (!out && plat_mem_trim) {
+        (void)plat_mem_trim();
+        out = copy_alloc(sizeof(copy_prefix) + n, &alloc);
+    }
     if (!out) rt_fatal("nvn: command copy allocation");
     memcpy(out + sizeof(copy_prefix), p, n);
+#endif
     uint32_t deferred = 1, sync_ops = COPY_SYNC_KNOWN;
     for (size_t at = 0;;) {   // the records stay checked: a corrupt one stops here, not in the replay
         op_hdr h;
@@ -580,7 +693,11 @@ static uint8_t *flatten_recording(const uint8_t *p, size_t n) {
     // Structure and source pointers are immutable after flattening; only the
     // data in deferred payloads changes. Reuse these facts instead of walking
     // an immediate recording three more times at every submission.
+#ifdef __PROSPERO__
+    *(copy_prefix *)out = (copy_prefix){.magic = COPY_MAGIC, .bytes = n, .deferred = deferred, .sync_ops = sync_ops, .ops = ops};
+#else
     *(copy_prefix *)out = (copy_prefix){.magic = COPY_MAGIC, .bytes = n, .deferred = deferred, .sync_ops = sync_ops};
+#endif
     if (alloc) pk_register((uintptr_t)(out + sizeof(copy_prefix)), alloc);
     return out + sizeof(copy_prefix);
 }
@@ -818,8 +935,9 @@ static void inline_recording(cmd_t *o, uint64_t handle, const char *what) {
     uint64_t bytes = copy_touch(handle, __atomic_load_n(&nsubmits, __ATOMIC_RELAXED), what);
     if (bytes <= 16) return;
     size_t body = (size_t)bytes - 16;
+    const uint8_t *src_ops = copy_ops_mut(handle);
     if (o->recording_mode == 2) {
-        const uint8_t *p = (const uint8_t *)(uintptr_t)handle + 8;
+        const uint8_t *p = src_ops + 8;
         const uint8_t *end = p + body;
         while (p < end) {
             op_hdr h;
@@ -831,7 +949,7 @@ static void inline_recording(cmd_t *o, uint64_t handle, const char *what) {
         }
     }
     cmd_reserve(o, body);
-    memcpy(o->cur, (const uint8_t *)(uintptr_t)handle + 8, body);
+    memcpy(o->cur, src_ops + 8, body);
     o->cur += body;
     o->cmd_used += body;
     o->hw_used += body;
@@ -1425,7 +1543,7 @@ NvnFenceBatch *nvn_submit_capture_fences(const uint64_t *handles, int n) {
         uint64_t bytes = copy_info(handles[i], &sync_ops);
         if (!bytes) rt_fatal("nvn: recorded-fence capture needs a live command handle");
         if ((sync_ops & COPY_SYNC_KNOWN) && !(sync_ops & COPY_SYNC_FENCE)) continue;
-        const uint8_t *start = (const uint8_t *)(uintptr_t)handles[i];
+        const uint8_t *start = copy_ops_mut(handles[i]);
         for (uint64_t offset = 0; offset < bytes;) {
             if (bytes - offset < sizeof(op_hdr)) rt_fatal("nvn: truncated recorded-fence header");
             op_hdr h;
@@ -1529,7 +1647,7 @@ static void wait_submission(const uint64_t *handles, int n) {
     for (int i = 0; i < n; i++) {
         const copy_prefix *pf = (const copy_prefix *)(uintptr_t)handles[i] - 1;
         if ((pf->sync_ops & COPY_SYNC_KNOWN) && !(pf->sync_ops & (COPY_SYNC_WAIT | COPY_SYNC_FENCE))) continue;
-        uint64_t value = wait_target((const uint8_t *)(uintptr_t)handles[i], 0, &produced);
+        uint64_t value = wait_target(copy_ops_mut(handles[i]), 0, &produced);
         if (value > target) target = value;
     }
     free(produced.syncs);
@@ -1603,7 +1721,7 @@ void nvn_submit_prepare(const uint64_t *handles, int n) {
     wait_submission(handles, n);
     for (int i = 0; i < n; i++) {
         const copy_prefix *pf = (const copy_prefix *)(uintptr_t)handles[i] - 1;
-        if (pf->deferred != 1) resolve_deferred((const uint8_t *)(uintptr_t)handles[i], 0);
+        if (pf->deferred != 1) resolve_deferred(copy_ops_mut(handles[i]), 0);
     }
 }
 
@@ -1630,7 +1748,11 @@ void nvn_submit_prepare_async(const uint64_t *handles, uint64_t *out, int n) {
             size_t sz = sizeof *pf + pf->bytes;
             copy_prefix *cl = malloc(sz);
             if (!cl) rt_fatal("nvn: out of memory (recording clone, %zu bytes)", sz);
-            memcpy(cl, pf, sz);
+            *cl = *pf;
+#ifdef __PROSPERO__
+            cl->ops = NULL;
+#endif
+            memcpy(cl + 1, copy_ops_mut(handle), pf->bytes);
             cl->magic = 0;   // not a live handle: the game never sees it
             cl->used_at = now;
             zombie_add(cl);
@@ -1644,7 +1766,7 @@ void nvn_submit_prepare_async(const uint64_t *handles, uint64_t *out, int n) {
     wait_submission(out, n);
     for (int i = 0; i < n; i++) {
         if (((const copy_prefix *)(uintptr_t)out[i] - 1)->deferred == 1) continue;
-        int nd = resolve_deferred((const uint8_t *)(uintptr_t)out[i], 0);
+        int nd = resolve_deferred(copy_ops_mut(out[i]), 0);
         if (out[i] == handles[i]) ((copy_prefix *)(uintptr_t)out[i] - 1)->deferred = nd ? 2 : 1;
     }
     if (now % 7200 == 0)
@@ -1704,6 +1826,16 @@ void nvn_runtime_memory_stats(NvnMemoryStats *out) {
     out->reclaim_copies = reclaim.copies;
     out->reclaim_bytes = reclaim.bytes;
     out->reclaim_peak_bytes = reclaim.peak_bytes;
+}
+
+void nvn_mem_watchdog_diag(uint64_t *copies, uint64_t *copy_mb, uint64_t *pk_blob_mb, uint64_t *pk_raw_mb, uint64_t *reclaim_mb) {
+    NvnMemoryStats s;
+    nvn_runtime_memory_stats(&s);
+    if (copies) *copies = s.copies;
+    if (copy_mb) *copy_mb = s.copy_bytes >> 20;
+    if (pk_blob_mb) *pk_blob_mb = s.packed_bytes >> 20;
+    if (pk_raw_mb) *pk_raw_mb = s.packed_raw_bytes >> 20;
+    if (reclaim_mb) *reclaim_mb = s.reclaim_bytes >> 20;
 }
 
 const char *nvn_op_name(uint32_t op) {
