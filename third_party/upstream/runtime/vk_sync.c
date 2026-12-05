@@ -48,6 +48,8 @@ static uint64_t reserved;         // asynchronous replay: newest value handed ou
 static int stop;
 static Pending *queue;            // side effects in the order they were added
 static int qhead, qn, qcap;
+static volatile int g_sub_stage;  // 0=idle 1=take_slot 2=record 3=upload_flush 4=prologue 5=submit2 6=split_wait
+static volatile int g_comp_stage; // 0=wait_work 1=wait_sem 2=callbacks 3=collect
 
 // ---- GPU time (TOTK_TRACE=perf): each submission part (vk_sync_split) writes a timestamp when it starts and when it
 // ends, into a ring of query pairs. The completion thread reads a pair once the part's value is reached and adds the
@@ -301,6 +303,7 @@ static void completion_main(void *arg) {
     VkCtx *c = arg;
     plat_mutex_lock(&st_lock);
     for (;;) {
+        __atomic_store_n(&g_comp_stage, 0, __ATOMIC_RELAXED);
         while (!stop && done == issued && !(qn && queue[qhead].fence <= done))
             plat_cond_wait(&cv_work, &st_lock);
         if (stop) break;
@@ -308,6 +311,7 @@ static void completion_main(void *arg) {
         if (issued > done) {
             uint64_t want = done + 1;
             plat_mutex_unlock(&st_lock);
+            __atomic_store_n(&g_comp_stage, 1, __ATOMIC_RELAXED);
             VkSemaphoreWaitInfo wi = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO, .semaphoreCount = 1,
                                       .pSemaphores = &c->timeline, .pValues = &want};
             VkResult r = vkWaitSemaphores(c->device, &wi, 100000000ull);   // 100 ms: stop is checked between waits
@@ -319,6 +323,7 @@ static void completion_main(void *arg) {
             plat_mutex_lock(&st_lock);
             if (reached > issued) reached = issued;
         }
+        __atomic_store_n(&g_comp_stage, 2, __ATOMIC_RELAXED);
         while (qn && queue[qhead].fence <= reached) {
             Pending p = queue[qhead++];
             qn--;
@@ -342,6 +347,7 @@ static void completion_main(void *arg) {
         }
         if (reached > done) {
             plat_mutex_unlock(&st_lock);
+            __atomic_store_n(&g_comp_stage, 3, __ATOMIC_RELAXED);
             uint64_t diagnostic_start = sync_diagnostics ? kern_now_ns() : 0;
             vk_mem_collect();
             if (diagnostic_start) __atomic_fetch_add(&collection_ns, kern_now_ns() - diagnostic_start, __ATOMIC_RELAXED);
@@ -461,6 +467,7 @@ static VkCommandBuffer split_impl(int wait) {
     if (wait) {
         // The full submission's timeline value is not signalled yet. Wait only for this prefix, without running its
         // final completion callbacks or releasing the resources/command slots protected by cur_fence.
+        __atomic_store_n(&g_sub_stage, 6, __ATOMIC_RELAXED);
         uint64_t t0 = perf_begin();
         r = vkWaitForFences(c->device, 1, &prefix, VK_TRUE, UINT64_MAX);
         perf_end(PERF_FENCE, t0);
@@ -508,6 +515,7 @@ uint64_t vk_sync_submit_record(VkSyncRecordFn record, void *context, uint64_t su
     // A texture alias can retire an image or view used earlier in this recording. Collection must wait for this
     // submission, including every split part, before the first command can reference those objects.
     vk_mem_protect_until(fence);
+    __atomic_store_n(&g_sub_stage, 1, __ATOMIC_RELAXED);
     CmdSlot *s = take_slot(c, fence);
     VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
                                    .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
@@ -516,6 +524,7 @@ uint64_t vk_sync_submit_record(VkSyncRecordFn record, void *context, uint64_t su
     vk_crumb(s->cb, VK_CRUMB_SUBMIT, fence);
     ts_begin(s->cb);
     rec_begin(s->cb);
+    __atomic_store_n(&g_sub_stage, 2, __ATOMIC_RELAXED);
     int recorded = record(s->cb, fence, submitted_ticks, context);
     s = &slots[cur_slot];   // the last part (vk_sync_split)
     if (recorded) ts_end(s->cb, fence);
@@ -524,7 +533,9 @@ uint64_t vk_sync_submit_record(VkSyncRecordFn record, void *context, uint64_t su
     if (!rec_end_cb(s->cb, VK_CRUMB_SUBMIT_END, fence)) vkEndCommandBuffer(s->cb);
     perf_replay(t0);
     // After the recording: the uploads it asked for (and every earlier one) precede it in queue order.
+    __atomic_store_n(&g_sub_stage, 3, __ATOMIC_RELAXED);
     vk_upload_flush(0);
+    __atomic_store_n(&g_sub_stage, 4, __ATOMIC_RELAXED);
     VkCommandBuffer pro = prologue(c, fence);
     s = &slots[cur_slot];
     VkCommandBufferSubmitInfo cbi[2] = {{.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = pro},
@@ -535,6 +546,7 @@ uint64_t vk_sync_submit_record(VkSyncRecordFn record, void *context, uint64_t su
                         .commandBufferInfoCount = (pro ? 1u : 0u) + (recorded ? 1u : 0u),
                         .pCommandBufferInfos = pro ? cbi : cbi + 1, .signalSemaphoreInfoCount = 1,
                         .pSignalSemaphoreInfos = &sig};
+    __atomic_store_n(&g_sub_stage, 5, __ATOMIC_RELAXED);
     vk_queue_lock();
     VkResult r = vkQueueSubmit2(c->gfx_queue, 1, &si, VK_NULL_HANDLE);
     vk_queue_unlock();
@@ -549,6 +561,7 @@ uint64_t vk_sync_submit_record(VkSyncRecordFn record, void *context, uint64_t su
     plat_mutex_unlock(&st_lock);
     static unsigned subs;
     if (++subs % 4096 == 0) rec_stats_log();
+    __atomic_store_n(&g_sub_stage, 0, __ATOMIC_RELAXED);
     plat_mutex_unlock(&sub_lock);
     perf_replay_scope_end(perf_role);
     return fence;
@@ -659,4 +672,27 @@ void vk_sync_shutdown(void) {
         __atomic_store_n(&started, 0, __ATOMIC_RELEASE);
     }
     plat_mutex_unlock(&start_lock);
+}
+
+void vk_sync_stall_diag(void) {
+    uint64_t gpu_val = 0;
+    int gpu_ok = 0;
+    VkCtx *c = vk_ctx();
+    if (c && c->device && c->timeline) {
+        gpu_ok = (vkGetSemaphoreCounterValue(c->device, c->timeline, &gpu_val) == VK_SUCCESS);
+    }
+    int sub_held = !plat_mutex_trylock(&sub_lock);
+    if (!sub_held) plat_mutex_unlock(&sub_lock);
+    int st_held = !plat_mutex_trylock(&st_lock);
+    if (!st_held) plat_mutex_unlock(&st_lock);
+    rt_log("stall-diag[vk_sync]: issued=%llu done=%llu reserved=%llu cur_fence=%llu gpu_sem=%llu(ok=%d) qn=%d sub_stage=%d comp_stage=%d sub_held=%d st_held=%d",
+           (unsigned long long)__atomic_load_n(&issued, __ATOMIC_ACQUIRE),
+           (unsigned long long)__atomic_load_n(&done, __ATOMIC_ACQUIRE),
+           (unsigned long long)reserved,
+           (unsigned long long)cur_fence,
+           (unsigned long long)gpu_val, gpu_ok, qn,
+           __atomic_load_n(&g_sub_stage, __ATOMIC_RELAXED),
+           __atomic_load_n(&g_comp_stage, __ATOMIC_RELAXED),
+           sub_held, st_held);
+    vk_crumbs_report();
 }

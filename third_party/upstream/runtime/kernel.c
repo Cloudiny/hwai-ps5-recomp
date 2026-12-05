@@ -2484,3 +2484,27 @@ HOST_OVERRIDE(KERN_SYM_INITIALIZE_FIBER, kern_fiber_initialize);
 HOST_OVERRIDE(KERN_SYM_FINALIZE_FIBER, kern_fiber_finalize);
 HOST_OVERRIDE(KERN_SYM_SWITCH_TO_FIBER, kern_fiber_switch);
 HOST_OVERRIDE(KERN_SYM_GET_CURRENT_FIBER, kern_fiber_current);
+
+void kern_stall_diag(void) {
+    int locked = plat_mutex_trylock(&G);
+    uint64_t now = kern_now_ns();
+    int total = 0, alive = 0;
+    rt_log("stall-diag[kern]: G_locked=%d render_h=0x%x", !locked, g_render ? g_render->handle : 0u);
+    for (RtThread *t = g_all; t; t = t->all) {
+        total++;
+        if (t->exited) continue;
+        alive++;
+        int st = t->st;
+        const char *sn = (st >= 0 && st < S_N) ? s_name[st] : "?";
+        uint64_t age_ms = (t->st_since && now > t->st_since) ? (now - t->st_since) / 1000000ULL : 0ULL;
+        uint64_t pc = t->cur ? t->cur->pc : 0ULL;
+        uint64_t lr = t->cur ? t->cur->x[30] : 0ULL;
+        rt_log("stall-diag[thr]: h=0x%x tid=%u prio=%d core=%d/%d st=%s(%llums) wk=%d wobj=0x%llx waddr=0x%llx host=%d svc=0x%x pc=0x%llx lr=0x%llx dg_pc=0x%llx",
+               t->handle, t->tid, t->prio, t->cur_core, t->core, sn, (unsigned long long)age_ms,
+               t->wkind, (unsigned long long)t->wobj, (unsigned long long)t->waddr,
+               t->host_depth, t->dg_svc, (unsigned long long)pc, (unsigned long long)lr,
+               (unsigned long long)t->dg_pc);
+    }
+    rt_log("stall-diag[kern]: total=%d alive=%d", total, alive);
+    if (locked) plat_mutex_unlock(&G);
+}

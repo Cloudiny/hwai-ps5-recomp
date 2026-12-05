@@ -676,6 +676,21 @@ int vk_mem_vram(uint64_t *used, uint64_t *budget, int *exact) {
     VkCtx *c = vk_ctx();
     *used = *budget = 0, *exact = 0;
     if (!c) return 0;
+#ifdef __PROSPERO__
+    // PS5 uses a single unified ~11.7 GiB DMEM arena shared by guest pools, CPU RAM, and Vulkan heaps.
+    // Querying only RADV's DEVICE_LOCAL heap hides ~7.5 GiB of imported guest pools, causing texture/vertex
+    // pressure eviction to never trigger until DMEM hits 0 MiB (VK_ERROR_OUT_OF_DEVICE_MEMORY).
+    {
+        double proc_mb = -1.0, used_mb = -1.0, limit_mb = -1.0;
+        plat_commit_info(&proc_mb, &used_mb, &limit_mb);
+        if (limit_mb > 0.0 && used_mb >= 0.0) {
+            *used = (uint64_t)(used_mb * 1048576.0);
+            *budget = (uint64_t)(limit_mb * 1048576.0);
+            *exact = 1;
+            return 1;
+        }
+    }
+#endif
     const VkPhysicalDeviceMemoryProperties *mp = &c->mem_props;
     if (c->has_memory_budget) {
         VkPhysicalDeviceMemoryBudgetPropertiesEXT b = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT};
@@ -2181,6 +2196,19 @@ void *vk_staging(VkDeviceSize size, VkBuffer *buf, VmaAllocation *alloc) {
     VkBuffer b;
     VmaAllocation a;
     VkResult r = vmaCreateBuffer(c->vma, &bi, &aci, &b, &a, &info);
+    if (r != VK_SUCCESS) {
+        // Under tight unified memory (e.g. PS5 DMEM), reclaim completed upload batches and deferred images before OOM.
+        plat_once(&cmd_once, cmd_init, NULL);
+        plat_rmutex_lock(&cmd_lock);
+        retire(c, 1);
+        collect_locked(c);
+        plat_rmutex_unlock(&cmd_lock);
+        r = vmaCreateBuffer(c->vma, &bi, &aci, &b, &a, &info);
+        if (r != VK_SUCCESS && aci.pool != NULL) {
+            aci.pool = NULL;
+            r = vmaCreateBuffer(c->vma, &bi, &aci, &b, &a, &info);
+        }
+    }
     if (r != VK_SUCCESS) rt_fatal("vk: staging buffer of %llu bytes failed (%d)", (unsigned long long)size, (int)r);
     plat_add64(&up_bytes, (int64_t)bi.size);
     *buf = b;
