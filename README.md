@@ -106,6 +106,31 @@ python3 scripts/make_windows_builder.py
 
 *(You can also download pre-built `PS5HwaiBuilder-v0.3.0-linux-x64.AppImage` and `PS5HwaiBuilder-v0.3.0-windows-x64.zip` archives directly from [GitHub Releases](https://github.com/Cloudiny/hwai-ps5-recomp/releases), or run the GUI directly from source with `python3 -m builder.gui`.)*
 
+### Windows 10/11 Setup & Usage (`PS5HwaiBuilder-v0.3.0-windows-x64.zip`)
+
+The Windows release archive is a **self-contained offline bundle** — it includes the Windows GUI (`PS5HwaiBuilder.exe`), Python 3.14 + PyQt6, `UFS2Tool.dll`, a private Ubuntu 24.04 WSL2 Linux environment (`wsl-rootfs.tar`), and the open-source PS5 Homebrew SDK (`ps5-kit-v1.tar.zst`).
+
+#### Prerequisites (Windows 10 2004+ or Windows 11 64-bit)
+1. Enable **WSL2** (one-time setup — no Ubuntu Store app is required):
+   - Open **PowerShell as Administrator** and run:
+     ```powershell
+     wsl --install --no-distribution
+     ```
+   - Reboot Windows if prompted, then verify `wsl --status` shows Default Version `2`.
+2. Make sure hardware virtualization (Intel VT-x / AMD-V) is enabled in BIOS/UEFI and you have **>= 110 GB** of free disk space on your local drive.
+
+#### Step-by-Step Usage
+1. Download **`PS5HwaiBuilder-v0.3.0-windows-x64.zip`** (and verify its `.sha256` sidecar with `certutil -hashfile PS5HwaiBuilder-v0.3.0-windows-x64.zip SHA256`).
+2. **Extract the entire ZIP archive** to a short local folder without special characters (e.g., `C:\PS5HwaiBuilder\`). Do **not** launch the `.exe` from inside the ZIP preview.
+3. Double-click **`PS5HwaiBuilder.exe`**, connect to your PS5 (`ftpsrv` port `2121`) or click **Continue Offline**, select your decrypted game folder + Cover/Logo, and click **Build PS5** / **Build + Deploy to PS5**.
+   - On first build or **Verify Kit**, `PS5HwaiBuilder` automatically imports its private isolated WSL2 distribution (`PS5HwaiBuilder-v2` under `%LOCALAPPDATA%\PS5HwaiBuilder\wsl`) and unpacks the bundled `ps5-kit-v1` SDK. **It never touches or modifies any personal Ubuntu, Docker, or Podman WSL distributions.**
+   - Compilation, shader pre-translation, 4K BC7 artwork, and `.ffpkg` packing run inside the private WSL2 worker, while FTP deployment runs natively on Windows.
+
+#### Windows Troubleshooting
+- **`The offline WSL filesystem is missing. Extract the complete release ZIP.`**: Ensure you downloaded the complete offline release ZIP (containing `project/wsl-rootfs.tar` and `project/ps5-kit-v1.tar.zst`) and extracted all folders together into one directory.
+- **WSL2 fails to start (`0x80370102` / virtualization error)**: Enable Intel VT-x / AMD-V in BIOS and run `wsl --update` in an Administrator PowerShell.
+- **Packaging from source**: See [`docs/windows-offline-release.md`](docs/windows-offline-release.md).
+
 ### 4. Build & Deploy from `PS5HwaiBuilder`
 
 1. **Connect to PS5 (Startup Modal):** Enter your PS5 IP (port `2121`), click **Connect Now**, and pick your target storage (**`/mnt/ext1` M.2 NVMe** recommended for the 43 GiB RomFS; `/data` also works if you have ≥ 55 GiB free). You can also click **Continue Offline** to build locally.
