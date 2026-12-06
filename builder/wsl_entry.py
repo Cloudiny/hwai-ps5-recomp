@@ -229,7 +229,7 @@ def dispatch(action: str, options: dict[str, Any]) -> Any:
         frame_gen=str(options.get("frame_gen", "off")),
         storage_root=storage_root,
         include_prompts=include_prompts,
-        prompts_layout=str(options.get("prompts_layout", "western")),
+        prompts_layout=str(options.get("prompts_layout", "nintendo")),
         prompts_dir=prompts_dir,
         include_shaders=include_shaders,
         shaders_dir=shaders_dir,

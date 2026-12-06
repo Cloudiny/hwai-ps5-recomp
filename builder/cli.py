@@ -447,7 +447,7 @@ def run_build_pipeline(
     frame_gen: str = "fsr3",
     storage_root: str = "/data",
     include_prompts: bool = True,
-    prompts_layout: str = "western",
+    prompts_layout: str = "nintendo",
     prompts_dir: Path | None = None,
     include_shaders: bool = True,
     shaders_dir: Path | None = None,
@@ -552,6 +552,7 @@ def run_build_pipeline(
                 break
 
     ini_out = title_dir / INI_NAME
+    pad_layout = "nintendo" if prompts_layout == "nintendo" else "xbox"
     ini_cmd = [
         sys.executable,
         str(PROJECT_ROOT / "scripts" / "gen_ps5_ini.py"),
@@ -563,6 +564,8 @@ def run_build_pipeline(
         frame_gen,
         "--storage",
         norm_storage,
+        "--pad-layout",
+        pad_layout,
         "--packed-romfs",
         "--out",
         str(ini_out),
@@ -619,7 +622,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--include-shaders", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--include-game", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--include-prompts", action=argparse.BooleanOptionalAction, default=True)
-    parser.add_argument("--prompts-layout", choices=("western", "nintendo"), default="western")
+    parser.add_argument("--prompts-layout", choices=("nintendo", "western"), default="nintendo")
     parser.add_argument("--game-dir", type=Path, default=None, help="Game dump folder or container/archive file.")
     parser.add_argument("--game-file", type=Path, default=None, help="Alias for --game-dir when passing a file.")
     parser.add_argument("--keys", type=Path, default=None, help="Optional prod.keys path (for encrypted .xci/.nsp).")

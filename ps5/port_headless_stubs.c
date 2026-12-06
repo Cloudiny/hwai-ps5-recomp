@@ -81,6 +81,18 @@ WEAK void gfx_window_start(void) {}
 WEAK void gfx_window_resize(int client_w, int client_h) { (void)client_w; (void)client_h; }
 WEAK int gfx_window_exiting(void) { return 0; }
 WEAK int gfx_window_closing(void) { return 0; }
+WEAK int vk_fg_record(void *src, int fmt, int w, int h, const int crop[4], uint64_t frame_no) {
+    (void)src; (void)fmt; (void)w; (void)h; (void)crop; (void)frame_no;
+    return 0;
+}
+WEAK void vk_fg_show(int (*pending)(void), uint64_t frame) { (void)pending; (void)frame; }
+WEAK void vk_fg_release(void) {}
+WEAK int vk_fg_active_mode(void) { return 0; }
+WEAK int vk_fg_hud_stats(float *shown_fps, float *made_fps) {
+    if (shown_fps) *shown_fps = 0.0f;
+    if (made_fps) *made_fps = 0.0f;
+    return 0;
+}
 WEAK int gfx_window_dirty(void) { return 0; }
 WEAK int gfx_window_take_dirty(void) { return 0; }
 WEAK void gfx_vsync_bind(uint64_t system_event) { (void)system_event; }

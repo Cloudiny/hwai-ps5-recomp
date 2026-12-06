@@ -133,6 +133,16 @@ void vk_hdr_ui_compose(VkCommandBuffer cb, VkImageView dst_view, VkFormat fmt, u
 void vk_hdr_to_srgb8(const uint8_t *in, uint8_t *out, size_t px, int a2r);
 void vk_hdr_release(void);   // before the device goes away
 void vk_present_flip(void);
+void vk_present_lock(void);
+void vk_present_unlock(void);
+void vk_present_image_held(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int h, const int crop[4]);
+int gfx_window_closing(void);
+// Frame generation (vk_framegen.c, TOTK_FRAME_GEN = off|auto|2x..8x)
+int vk_fg_record(VkImage src, VkFormat fmt, int w, int h, const int crop[4], uint64_t frame_no);
+void vk_fg_show(int (*pending)(void), uint64_t frame);
+void vk_fg_release(void);
+int vk_fg_active_mode(void);
+int vk_fg_hud_stats(float *shown_fps, float *made_fps);
 // Every submission to ctx->gfx_queue (and xfer_queue when shared) takes this lock; vk_present_image and the swapchain
 // rebuild do. Recursive.
 void vk_queue_lock(void);

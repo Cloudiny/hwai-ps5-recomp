@@ -68,6 +68,13 @@ static int present_hold(void) {
     return on;
 }
 
+static int job_pending(void) {
+    plat_mutex_lock(&pl);
+    int p = pending;
+    plat_mutex_unlock(&pl);
+    return p;
+}
+
 static void present_main(void *arg) {
     (void)arg;
     uint64_t last = 0, last_queued = 0;
@@ -80,9 +87,12 @@ static void present_main(void *arg) {
         busy = 1;
         plat_cond_broadcast(&pcv);
         plat_mutex_unlock(&pl);
-        if (flight_on) vk_thumbs_frame(j.frame);
         __atomic_store_n(&g_pres_stage, 1, __ATOMIC_RELAXED);
-        vk_present_blit(j.image, VK_IMAGE_LAYOUT_GENERAL, j.format, j.w, j.h, j.has_crop ? j.crop : NULL);
+        int made = vk_fg_record(j.image, j.format, j.w, j.h, j.has_crop ? j.crop : NULL, flight_on ? j.frame : 0);
+        if (!made) {
+            if (flight_on) vk_thumbs_frame(j.frame);
+            vk_present_blit(j.image, VK_IMAGE_LAYOUT_GENERAL, j.format, j.w, j.h, j.has_crop ? j.crop : NULL);
+        }
         __atomic_store_n(&g_pres_stage, 2, __ATOMIC_RELAXED);
         uint64_t f = vk_sync_submit(NULL, 0, 0); // no guest reports; this value only covers the blit
         if (j.value && f != j.value)
@@ -94,10 +104,11 @@ static void present_main(void *arg) {
         plat_mutex_unlock(&pl);
         uint64_t t0 = kern_now_ns();
         __atomic_store_n(&g_pres_stage, 3, __ATOMIC_RELAXED);
-        if (present_hold()) wait_until(j.at);
+        if (made == 1) vk_fg_show(job_pending, flight_on ? j.frame : 0);
+        else if (!made && present_hold()) wait_until(j.at);
         uint64_t t1 = kern_now_ns();
         __atomic_store_n(&g_pres_stage, 4, __ATOMIC_RELAXED);
-        vk_present_flip();
+        if (!made) vk_present_flip();
         // TOTK_TRACE=present: one line per present: the host present's interval, the interval of the game's present
         // calls (when the host present went out before back-edge pacing), the wait and how far past its target it went
         if (rt_trace & RT_TRACE_PRESENT)

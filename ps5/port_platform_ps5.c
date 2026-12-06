@@ -18,6 +18,7 @@
 #include <fcntl.h>
 #include <limits.h>
 #include <netinet/in.h>
+#include <poll.h>
 #include <pthread.h>
 #include <pthread_np.h>
 #include <sched.h>
@@ -2479,6 +2480,39 @@ static int xlate_write_file(const char *path, const void *data, size_t n) {
 static pthread_mutex_t g_xlate_listen_mu = PTHREAD_MUTEX_INITIALIZER;
 static int g_xlate_listen_fd = -1;
 static int g_xlate_listen_port = 0;
+static uint64_t g_xlate_listen_cooldown_until_ns = 0;
+static uint64_t g_xlate_tcp_cooldown_until_ns = 0;
+
+static const int XLATE_CONNECT_TIMEOUT_MS = 2000;
+static const uint64_t XLATE_RETRY_COOLDOWN_NS = 30000000000ULL;
+
+static void xlate_set_nonblock(int fd, int nonblock) {
+    int flags = fcntl(fd, F_GETFL, 0);
+    if (flags < 0) return;
+    if (nonblock) {
+        (void)fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+    } else {
+        (void)fcntl(fd, F_SETFL, flags & ~O_NONBLOCK);
+    }
+}
+
+static int xlate_poll_fd(int fd, short events, int timeout_ms) {
+    uint64_t deadline = plat_now_ns() + (uint64_t)timeout_ms * 1000000ULL;
+    for (;;) {
+        uint64_t now = plat_now_ns();
+        int rem = (now >= deadline) ? 0 : (int)((deadline - now + 999999ULL) / 1000000ULL);
+        struct pollfd pfd;
+        pfd.fd = fd;
+        pfd.events = events;
+        pfd.revents = 0;
+        int rc = poll(&pfd, 1, rem);
+        if (rc < 0 && errno == EINTR) continue;
+        if (rc <= 0) return rc;
+        if (pfd.revents & (POLLERR | POLLHUP | POLLNVAL)) return -1;
+        if (pfd.revents & events) return 1;
+        if (rem == 0) return 0;
+    }
+}
 
 PlatChild *plat_child_start(const char *exe, const char *arg, uint32_t *err) {
     if (exe && *exe) {
@@ -2501,7 +2535,13 @@ PlatChild *plat_child_start(const char *exe, const char *arg, uint32_t *err) {
                 if (strncmp(spec, "listen://", 9) == 0) {
                     int port = atoi(spec + 9);
                     if (port > 0 && port < 65536) {
+                        uint64_t now = plat_now_ns();
                         pthread_mutex_lock(&g_xlate_listen_mu);
+                        if (now < g_xlate_listen_cooldown_until_ns) {
+                            pthread_mutex_unlock(&g_xlate_listen_mu);
+                            if (err) *err = (uint32_t)ETIMEDOUT;
+                            return NULL;
+                        }
                         if (g_xlate_listen_fd < 0 || g_xlate_listen_port != port) {
                             if (g_xlate_listen_fd >= 0) {
                                 (void)close(g_xlate_listen_fd);
@@ -2518,8 +2558,8 @@ PlatChild *plat_child_start(const char *exe, const char *arg, uint32_t *err) {
                                 lsa.sin_addr.s_addr = htonl(INADDR_ANY);
                                 lsa.sin_port = htons((uint16_t)port);
                                 if (bind(lfd, (const struct sockaddr *)&lsa, sizeof(lsa)) == 0 && listen(lfd, 8) == 0) {
-                                    struct timeval tv = {10, 0};
-                                    (void)setsockopt(lfd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+                                    /* FreeBSD/PS5 ignores SO_RCVTIMEO on accept(); use O_NONBLOCK + poll(). */
+                                    xlate_set_nonblock(lfd, 1);
                                     g_xlate_listen_fd = lfd;
                                     g_xlate_listen_port = port;
                                     char lmsg[160];
@@ -2533,21 +2573,38 @@ PlatChild *plat_child_start(const char *exe, const char *arg, uint32_t *err) {
                         int lfd = g_xlate_listen_fd;
                         pthread_mutex_unlock(&g_xlate_listen_mu);
                         if (lfd >= 0) {
-                            struct sockaddr_in peer;
-                            socklen_t plen = sizeof(peer);
-                            int s = accept(lfd, (struct sockaddr *)&peer, &plen);
-                            if (s >= 0) {
-                                struct timeval tv = {15, 0};
-                                (void)setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-                                (void)setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-                                PlatChild *c = (PlatChild *)calloc(1, sizeof(*c));
-                                if (c) {
-                                    c->fd = s;
-                                    port_ps5_klog("[" PORT_DATA_SLUG "][xlate] accepted PC translator bridge\n");
-                                    return c;
+                            if (xlate_poll_fd(lfd, POLLIN, XLATE_CONNECT_TIMEOUT_MS) > 0) {
+                                struct sockaddr_in peer;
+                                socklen_t plen = sizeof(peer);
+                                int s = accept(lfd, (struct sockaddr *)&peer, &plen);
+                                if (s >= 0) {
+                                    /* Clear inherited O_NONBLOCK before blocking send/recv with SO_*TIMEO. */
+                                    xlate_set_nonblock(s, 0);
+                                    struct timeval tv = {15, 0};
+                                    (void)setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+                                    (void)setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+                                    PlatChild *c = (PlatChild *)calloc(1, sizeof(*c));
+                                    if (c) {
+                                        c->fd = s;
+                                        pthread_mutex_lock(&g_xlate_listen_mu);
+                                        g_xlate_listen_cooldown_until_ns = 0;
+                                        pthread_mutex_unlock(&g_xlate_listen_mu);
+                                        port_ps5_klog("[" PORT_DATA_SLUG "][xlate] accepted PC translator bridge\n");
+                                        return c;
+                                    }
+                                    (void)close(s);
                                 }
-                                (void)close(s);
                             }
+                            pthread_mutex_lock(&g_xlate_listen_mu);
+                            g_xlate_listen_cooldown_until_ns = plat_now_ns() + XLATE_RETRY_COOLDOWN_NS;
+                            pthread_mutex_unlock(&g_xlate_listen_mu);
+                            char tmsg[192];
+                            snprintf(tmsg, sizeof(tmsg),
+                                     "[" PORT_DATA_SLUG "][xlate] no PC bridge on :%d after %dms; continuing offline (retry in 30s)\n",
+                                     port, XLATE_CONNECT_TIMEOUT_MS);
+                            port_ps5_klog(tmsg);
+                            if (err) *err = (uint32_t)ETIMEDOUT;
+                            return NULL;
                         }
                     }
                 } else if (strncmp(spec, "tcp://", 6) == 0) {
@@ -2566,19 +2623,48 @@ PlatChild *plat_child_start(const char *exe, const char *arg, uint32_t *err) {
                             sa.sin_family = AF_INET;
                             sa.sin_port = htons((uint16_t)port);
                             if (port > 0 && port < 65536 && inet_pton(AF_INET, host, &sa.sin_addr) == 1) {
+                                uint64_t now = plat_now_ns();
+                                pthread_mutex_lock(&g_xlate_listen_mu);
+                                if (now < g_xlate_tcp_cooldown_until_ns) {
+                                    pthread_mutex_unlock(&g_xlate_listen_mu);
+                                    if (err) *err = (uint32_t)ETIMEDOUT;
+                                    return NULL;
+                                }
+                                pthread_mutex_unlock(&g_xlate_listen_mu);
                                 int s = socket(AF_INET, SOCK_STREAM, 0);
                                 if (s >= 0) {
-                                    struct timeval tv;
-                                    tv.tv_sec = 3;
-                                    tv.tv_usec = 0;
-                                    (void)setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-                                    (void)setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-                                    if (connect(s, (const struct sockaddr *)&sa, sizeof(sa)) == 0) {
-                                        tv.tv_sec = 15;
+                                    xlate_set_nonblock(s, 1);
+                                    int rc = connect(s, (const struct sockaddr *)&sa, sizeof(sa));
+                                    int ce = 0;
+                                    if (rc != 0) {
+                                        if (errno == EINPROGRESS) {
+                                            int pr = xlate_poll_fd(s, POLLOUT, XLATE_CONNECT_TIMEOUT_MS);
+                                            if (pr == 0) {
+                                                ce = ETIMEDOUT;
+                                            } else {
+                                                int so_err = 0;
+                                                socklen_t slen = sizeof(so_err);
+                                                if (pr > 0 && getsockopt(s, SOL_SOCKET, SO_ERROR, &so_err, &slen) == 0 && so_err == 0) {
+                                                    rc = 0;
+                                                } else {
+                                                    ce = so_err ? so_err : ECONNREFUSED;
+                                                }
+                                            }
+                                        } else {
+                                            ce = errno;
+                                        }
+                                    }
+                                    if (rc == 0) {
+                                        xlate_set_nonblock(s, 0);
+                                        struct timeval tv = {15, 0};
                                         (void)setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+                                        (void)setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
                                         PlatChild *c = (PlatChild *)calloc(1, sizeof(*c));
                                         if (c) {
                                             c->fd = s;
+                                            pthread_mutex_lock(&g_xlate_listen_mu);
+                                            g_xlate_tcp_cooldown_until_ns = 0;
+                                            pthread_mutex_unlock(&g_xlate_listen_mu);
                                             char msg[192];
                                             snprintf(msg, sizeof(msg),
                                                      "[" PORT_DATA_SLUG "][xlate] connected remote translator %s:%d\n",
@@ -2587,14 +2673,18 @@ PlatChild *plat_child_start(const char *exe, const char *arg, uint32_t *err) {
                                             return c;
                                         }
                                     } else {
-                                        int ce = errno;
+                                        pthread_mutex_lock(&g_xlate_listen_mu);
+                                        g_xlate_tcp_cooldown_until_ns = plat_now_ns() + XLATE_RETRY_COOLDOWN_NS;
+                                        pthread_mutex_unlock(&g_xlate_listen_mu);
                                         char emsg[192];
                                         snprintf(emsg, sizeof(emsg),
-                                                 "[" PORT_DATA_SLUG "][xlate] connect(%s:%d) failed errno=%d\n",
+                                                 "[" PORT_DATA_SLUG "][xlate] connect(%s:%d) failed errno=%d; continuing offline (retry in 30s)\n",
                                                  host, port, ce);
                                         port_ps5_klog(emsg);
                                     }
                                     (void)close(s);
+                                    if (err) *err = (uint32_t)(ce ? ce : ETIMEDOUT);
+                                    return NULL;
                                 } else {
                                     int se = errno;
                                     char emsg[160];

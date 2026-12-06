@@ -33,6 +33,7 @@ extern "C" {
 void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void vk_queue_lock(void);
 void vk_queue_unlock(void);
+int vk_fg_hud_stats(float *shown_fps, float *made_fps);
 int port_pad_slot_connected(int slot);
 int32_t sceSystemServiceParamGetInt(int32_t paramId, int32_t *value) __attribute__((weak));
 }
@@ -305,6 +306,12 @@ static ImU32 fps_color(float fps) {
     return COL_WARN_AMBER;
 }
 
+static void fg_mode_tag(int fg_mode, char buf[16]) {
+    if (fg_mode == 1) snprintf(buf, 16, "FG Auto");
+    else if (fg_mode >= 2) snprintf(buf, 16, "FG %dx", fg_mode);
+    else buf[0] = '\0';
+}
+
 /* ---- Custom L3 + R3 Zonai FPS & Telemetry HUD ---- */
 static void draw_zonai_fps_hud(const MenuTarget *t, int mode, float s) {
     PerfStats ps = {};
@@ -317,6 +324,12 @@ static void draw_zonai_fps_hud(const MenuTarget *t, int mode, float s) {
 
     const float fps = ps.fps > 0.0f ? ps.fps : 0.0f;
     const float ms = ps.frame_ms_avg > 0.0f ? ps.frame_ms_avg : 0.0f;
+    float fg_shown = 0.0f, fg_made = 0.0f;
+    const int fg_mode = vk_fg_hud_stats(&fg_shown, &fg_made);
+    const int fg_boosting = (fg_mode > 0 && fg_shown > 0.5f && fg_made >= 1.0f);
+    const float disp_fps = fg_boosting ? fg_shown : fps;
+    char fg_tag[16];
+    fg_mode_tag(fg_mode, fg_tag);
     const int es = is_es();
 
     ImDrawList *dl = ImGui::GetForegroundDrawList();
@@ -324,9 +337,17 @@ static void draw_zonai_fps_hud(const MenuTarget *t, int mode, float s) {
 
     if (mode == 1) {
         /* Compact Zonai Pill */
-        char text[128];
-        snprintf(text, sizeof(text), "%.1f FPS   |   %.1f ms   |   %ux%u",
-                 fps, ms, (unsigned)t->width, (unsigned)t->height);
+        char text[160];
+        if (fg_boosting) {
+            snprintf(text, sizeof(text), "%.1f FPS (%.0f real · %s)   |   %.1f ms   |   %ux%u",
+                     disp_fps, fps, fg_tag, ms, (unsigned)t->width, (unsigned)t->height);
+        } else if (fg_mode > 0) {
+            snprintf(text, sizeof(text), "%.1f FPS (%s)   |   %.1f ms   |   %ux%u",
+                     fps, fg_tag, ms, (unsigned)t->width, (unsigned)t->height);
+        } else {
+            snprintf(text, sizeof(text), "%.1f FPS   |   %.1f ms   |   %ux%u",
+                     fps, ms, (unsigned)t->width, (unsigned)t->height);
+        }
         ImVec2 tsz = g_font_main->CalcTextSizeA(22.0f * s, FLT_MAX, 0.0f, text);
         float h = 42.0f * s;
         float w = 52.0f * s + tsz.x + 22.0f * s;
@@ -339,7 +360,7 @@ static void draw_zonai_fps_hud(const MenuTarget *t, int mode, float s) {
         dl->AddRect(p0, p1, COL_GOLD, 10.0f * s, 0, 1.8f * s);
         draw_zonai_crest(dl, ImVec2(p0.x + 26.0f * s, p0.y + h * 0.5f), 11.0f * s, COL_GOLD, COL_JADE_BRIGHT);
         dl->AddText(g_font_main, 22.0f * s, ImVec2(p0.x + 48.0f * s, p0.y + (h - tsz.y) * 0.5f),
-                    fps_color(fps), text);
+                    fps_color(disp_fps), text);
         return;
     }
 
@@ -362,11 +383,15 @@ static void draw_zonai_fps_hud(const MenuTarget *t, int mode, float s) {
     dl->AddText(g_font_main, 20.0f * s, ImVec2(p0.x + 44.0f * s, p0.y + 10.0f * s),
                 COL_GOLD_GLOW, "HYRULE WARRIORS · PS5");
 
-    char fps_str[32];
-    snprintf(fps_str, sizeof(fps_str), "%.1f FPS", fps);
+    char fps_str[40];
+    if (fg_boosting) {
+        snprintf(fps_str, sizeof(fps_str), "FG %.1f FPS", disp_fps);
+    } else {
+        snprintf(fps_str, sizeof(fps_str), "%.1f FPS", fps);
+    }
     ImVec2 fsz = g_font_title->CalcTextSizeA(26.0f * s, FLT_MAX, 0.0f, fps_str);
     dl->AddText(g_font_title, 26.0f * s, ImVec2(p1.x - fsz.x - 16.0f * s, p0.y + 7.0f * s),
-                fps_color(fps), fps_str);
+                fps_color(disp_fps), fps_str);
 
     /* Frametime sparkline graph */
     ImVec2 g0(p0.x + 16.0f * s, p0.y + 52.0f * s);
@@ -400,13 +425,22 @@ static void draw_zonai_fps_hud(const MenuTarget *t, int mode, float s) {
     snprintf(l2, sizeof(l2), es ? "DMEM Libre: %u MiB  |  FMEM Libre: %u MiB"
                                 : "DMEM Free: %u MiB  |  FMEM Free: %u MiB",
              dmem_free_mib, fmem_free_mib);
-    snprintf(l3, sizeof(l3), "%ux%u  |  RADV NAVI21 (UMA Zero-Copy)",
-             (unsigned)t->width, (unsigned)t->height);
+    if (fg_boosting) {
+        snprintf(l3, sizeof(l3), "%ux%u  |  %s: %.0f -> %.0f FPS (+%.0f gen)",
+                 (unsigned)t->width, (unsigned)t->height, fg_tag, fps, disp_fps, fg_made);
+    } else if (fg_mode > 0) {
+        snprintf(l3, sizeof(l3), "%ux%u  |  %s (0 gen)  |  RADV NAVI21",
+                 (unsigned)t->width, (unsigned)t->height, fg_tag);
+    } else {
+        snprintf(l3, sizeof(l3), "%ux%u  |  RADV NAVI21 (UMA Zero-Copy)",
+                 (unsigned)t->width, (unsigned)t->height);
+    }
 
     dl->AddText(g_font_main, 19.0f * s, ImVec2(p0.x + 16.0f * s, y), COL_IVORY, l1);
     dl->AddText(g_font_main, 19.0f * s, ImVec2(p0.x + 16.0f * s, y + lh),
                 (dmem_free_mib > 400u ? COL_JADE_BRIGHT : COL_WARN_AMBER), l2);
-    dl->AddText(g_font_main, 18.0f * s, ImVec2(p0.x + 16.0f * s, y + lh * 2.0f), COL_SAGE_MUTED, l3);
+    dl->AddText(g_font_main, 18.0f * s, ImVec2(p0.x + 16.0f * s, y + lh * 2.0f),
+                fg_boosting ? COL_GOLD_GLOW : COL_SAGE_MUTED, l3);
     dl->AddText(g_font_main, 16.5f * s, ImVec2(p0.x + 16.0f * s, p1.y - 26.0f * s), COL_GOLD_DIM,
                 es ? "L3 + R3: Cambiar / Ocultar   |   Touchpad + Options: Menu PS5"
                    : "L3 + R3: Cycle / Hide   |   Touchpad + Options: PS5 Menu");
@@ -446,6 +480,16 @@ static const ChoiceRow kTab0Display[] = {
         {"30 FPS", "60 FPS (Nativo)"},
         {"30 FPS", "60 FPS (Native)"},
         2, 0
+    },
+    {
+        "Frame Generation", "Frame Generation",
+        "Interpolacion de cuadros por flujo optico en GPU. Auto rellena caidas en batalla hasta el refresco del TV.",
+        "GPU optical-flow frame interpolation. Auto fills battle drops up to display refresh (2x doubles 30->60 / 60->120).",
+        "FRAME_GEN",
+        {"off", "auto", "2x"},
+        {"Desactivado", "Auto (Dinamico)", "2x (Fijo)"},
+        {"Off", "Auto (Dynamic)", "2x (Fixed)"},
+        3, 0
     },
     {
         "Escalado de imagen", "Image Upscaler",
@@ -547,6 +591,7 @@ static void restore_ps5_defaults(void) {
     cfg_s("SCENE_RES", "1920x1080");
     cfg_s("WINDOW_SIZE", "1920x1080");
     cfg_s("FPS_LIMIT", "60");
+    cfg_s("FRAME_GEN", "off");
     cfg_s("UPSCALER", "fsr");
     cfg_s("SHARPNESS", "80");
     cfg_s("ANTIALIASING", "off");
@@ -774,9 +819,19 @@ static void draw_ps5_menu(const MenuTarget *t, float s) {
         dl->AddRectFilled(b0, b1, IM_COL32(10, 18, 16, 230), 10.0f * s);
         dl->AddRect(b0, b1, COL_GOLD_DIM, 10.0f * s);
         char s1[160], s2[160], s3[160];
-        snprintf(s1, sizeof(s1), es ? "Estado en vivo:  %.1f FPS  |  %.1f ms/frame  |  Salida %ux%u"
-                                    : "Live Status:  %.1f FPS  |  %.1f ms/frame  |  Output %ux%u",
-                 ps.fps, ps.frame_ms_avg, (unsigned)t->width, (unsigned)t->height);
+        float fg_shown = 0.0f, fg_made = 0.0f;
+        int fg_mode = vk_fg_hud_stats(&fg_shown, &fg_made);
+        char fg_tag[16];
+        fg_mode_tag(fg_mode, fg_tag);
+        if (fg_mode > 0 && fg_shown > 0.5f && fg_made >= 1.0f) {
+            snprintf(s1, sizeof(s1), es ? "Estado en vivo:  %.1f FPS (%.0f real · %s)  |  %.1f ms  |  %ux%u"
+                                        : "Live Status:  %.1f FPS (%.0f real · %s)  |  %.1f ms  |  %ux%u",
+                     fg_shown, ps.fps, fg_tag, ps.frame_ms_avg, (unsigned)t->width, (unsigned)t->height);
+        } else {
+            snprintf(s1, sizeof(s1), es ? "Estado en vivo:  %.1f FPS  |  %.1f ms/frame  |  Salida %ux%u"
+                                        : "Live Status:  %.1f FPS  |  %.1f ms/frame  |  Output %ux%u",
+                     ps.fps, ps.frame_ms_avg, (unsigned)t->width, (unsigned)t->height);
+        }
         snprintf(s2, sizeof(s2), es ? "Memoria PS5:  DMEM Libre %u MiB  |  FMEM Libre %u MiB  |  UMA Zero-Copy"
                                     : "PS5 Memory:  DMEM Free %u MiB  |  FMEM Free %u MiB  |  UMA Zero-Copy",
                  (unsigned)(ar.dmem_free_bytes >> 20), (unsigned)(ar.fmem_free_bytes >> 20));
