@@ -100,6 +100,12 @@ static std::atomic<int> g_perf_mode{0}; /* 0=off, 1=compact pill, 2=detailed car
 static std::atomic<int> g_perf_synced{0};
 static PlatMutex g_open_lock = PLAT_MUTEX_INIT;
 
+/* Discrete startup toast (4.5 s total: 3.5 s solid + 1.0 s alpha fade-out, then 0 GPU cost) */
+static constexpr uint64_t BOOT_TOAST_HOLD_NS  = 3500000000ULL;
+static constexpr uint64_t BOOT_TOAST_TOTAL_NS = 4500000000ULL;
+static std::atomic<uint64_t> g_boot_toast_start_ns{0};
+static std::atomic<int> g_boot_toast_active{1};
+
 static int g_ctx_ok = 0;
 static int g_vk_ok = 0;
 static VkFormat g_vk_fmt = VK_FORMAT_UNDEFINED;
@@ -668,6 +674,13 @@ static void draw_ps5_menu(const MenuTarget *t, float s) {
     dl->AddText(g_font_main, 18.0f * s, ImVec2(p0.x + 84.0f * s, p0.y + 52.0f * s),
                 COL_JADE_BRIGHT, es ? "PlayStation 5 Native Recomp  ·  PPSA99202  ·  RADV NAVI21"
                                     : "PlayStation 5 Native Recomp  ·  PPSA99202  ·  RADV NAVI21");
+    {
+        const char *sub_credit = "github.com/Cloudiny";
+        ImVec2 csz = g_font_main->CalcTextSizeA(15.5f * s, FLT_MAX, 0.0f, sub_credit);
+        dl->AddText(g_font_main, 15.5f * s,
+                    ImVec2(p1.x - csz.x - 24.0f * s, p0.y + 54.0f * s),
+                    COL_SAGE_MUTED, sub_credit);
+    }
 
     /* Tab bar (L1 / R1) */
     const char *tabs_es[3] = {"Pantalla y Graficos", "HUD y Rendimiento", "Control y Sistema"};
@@ -849,6 +862,40 @@ static void draw_ps5_menu(const MenuTarget *t, float s) {
                    : "L1 / R1: Tab    D-Pad: Navigate    X: Select    O: Close    L3 + R3: FPS HUD");
 }
 
+/* ---- Discrete 4.5 s Startup Toast (bottom-right, auto-fades out) ---- */
+static inline ImU32 scale_col_alpha(ImU32 col, float scale) {
+    if (scale <= 0.0f) return col & 0x00FFFFFFu;
+    if (scale >= 1.0f) return col;
+    uint32_t a = (uint32_t)((float)((col >> IM_COL32_A_SHIFT) & 0xFFu) * scale);
+    if (a > 255u) a = 255u;
+    return (col & 0x00FFFFFFu) | (a << IM_COL32_A_SHIFT);
+}
+
+static void draw_boot_toast(const MenuTarget *t, float s, float alpha_scale) {
+    if (alpha_scale <= 0.01f) return;
+    ImDrawList *dl = ImGui::GetForegroundDrawList();
+    const char *label = "PS5 PORT // GITHUB.COM/CLOUDINY";
+    const float font_sz = 16.5f * s;
+    ImVec2 tsz = g_font_main->CalcTextSizeA(font_sz, FLT_MAX, 0.0f, label);
+    const float pad_x = 14.0f * s;
+    const float icon_w = 20.0f * s;
+    const float w = tsz.x + pad_x * 2.0f + icon_w + 6.0f * s;
+    const float h = 34.0f * s;
+    const float margin = 22.0f * s;
+    const float x = (float)t->width - w - margin;
+    const float y = (float)t->height - h - margin;
+    ImVec2 p0(x, y), p1(x + w, y + h);
+
+    dl->AddRectFilled(p0, p1, scale_col_alpha(COL_PANEL_BG, alpha_scale * 0.88f), 8.0f * s);
+    dl->AddRect(p0, p1, scale_col_alpha(COL_GOLD, alpha_scale * 0.78f), 8.0f * s, 0, 1.4f * s);
+    draw_zonai_crest(dl, ImVec2(x + pad_x + 7.0f * s, y + h * 0.5f), 7.5f * s,
+                     scale_col_alpha(COL_GOLD, alpha_scale),
+                     scale_col_alpha(COL_JADE_BRIGHT, alpha_scale));
+    dl->AddText(g_font_main, font_sz,
+                ImVec2(x + pad_x + icon_w + 4.0f * s, y + (h - tsz.y) * 0.5f),
+                scale_col_alpha(COL_IVORY, alpha_scale), label);
+}
+
 /* ---- Main Overlay Entry Point (called from gfx_present.c) ---- */
 extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const char **shot) {
     (void)frame;
@@ -857,7 +904,31 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
 
     const int open = g_open.load(std::memory_order_acquire);
     const int pmode = g_perf_mode.load(std::memory_order_acquire);
-    if (!open && pmode == 0) {
+    int toast_active = g_boot_toast_active.load(std::memory_order_acquire);
+    float toast_alpha = 0.0f;
+
+    if (toast_active) {
+        uint64_t now_ns = plat_now_ns();
+        uint64_t start_ns = g_boot_toast_start_ns.load(std::memory_order_acquire);
+        if (start_ns == 0 && now_ns > 0) {
+            if (g_boot_toast_start_ns.compare_exchange_strong(start_ns, now_ns, std::memory_order_acq_rel)) {
+                start_ns = now_ns;
+            }
+        }
+        uint64_t elapsed = (now_ns >= start_ns) ? (now_ns - start_ns) : 0;
+        if (elapsed >= BOOT_TOAST_TOTAL_NS) {
+            g_boot_toast_active.store(0, std::memory_order_release);
+            toast_active = 0;
+        } else if (elapsed <= BOOT_TOAST_HOLD_NS) {
+            toast_alpha = 1.0f;
+        } else {
+            float fade_t = (float)(elapsed - BOOT_TOAST_HOLD_NS) /
+                           (float)(BOOT_TOAST_TOTAL_NS - BOOT_TOAST_HOLD_NS);
+            toast_alpha = 1.0f - fade_t;
+        }
+    }
+
+    if (!open && pmode == 0 && !toast_active) {
         return 0;
     }
     if (!t || !t->device || t->width == 0 || t->height == 0) {
@@ -884,6 +955,8 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     }
     if (g_open.load(std::memory_order_acquire)) {
         draw_ps5_menu(t, s);
+    } else if (toast_active && toast_alpha > 0.01f) {
+        draw_boot_toast(t, s, toast_alpha);
     }
 
     ImGui::Render();
