@@ -9,14 +9,20 @@ from pathlib import Path
 from PIL import Image
 
 from scripts.ktgl_ps_prompts import (
+    HUD_BG_19_GLYPHS,
+    HUD_PACK_61_GLYPHS,
+    HUD_PACK_73_FACE_BOXES,
+    HUD_PACK_73_SHOULDER_BOXES,
     LAYOUT_MAPS,
     _render_ui_face_button,
     _render_ui_shoulder,
     _render_ui_system_icon,
     append_uncompressed_fdata,
+    build_single_uncompressed_fdata,
     decode_bc3_linear,
     deswizzle_nx2,
     encode_bc3_block,
+    find_root_rdb_locator,
     patch_bc3_blocks,
     patch_root_rdb,
     swizzle_nx2,
@@ -102,3 +108,15 @@ def test_append_uncompressed_fdata_and_patch_root_rdb() -> None:
     assert got_off == new_off
     assert got_sz == new_entry_sz
     assert got_idx == 0x01AB
+
+    # Verify 4-tuple rdx_idx redirection + build_single_uncompressed_fdata + radial HUD glyph tables
+    single_fdata, s_off, s_sz = build_single_uncompressed_fdata(pdrk, bytes(idrk_hdr), payload)
+    assert s_off == 0x10 and s_sz == 0x58 + len(payload)
+    assert len(single_fdata) == 0x10 + s_sz
+
+    redirected = patch_root_rdb(orig_rdb, {0x26D64C25: (new_off, new_entry_sz, len(payload), 0x07C2)})
+    assert find_root_rdb_locator(redirected, 0x26D64C25) == (new_off, new_entry_sz, 0x07C2)
+    assert set(HUD_PACK_73_FACE_BOXES.keys()) == {"A", "B", "X", "Y"}
+    assert set(HUD_PACK_73_SHOULDER_BOXES.keys()) == {"R", "ZR"}
+    assert len(HUD_PACK_61_GLYPHS) == 32
+    assert len(HUD_BG_19_GLYPHS) == 12

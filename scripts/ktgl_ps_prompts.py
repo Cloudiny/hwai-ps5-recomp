@@ -21,12 +21,13 @@ from __future__ import annotations
 import argparse
 import hashlib
 import io
+import json
 import math
 import os
 import struct
 import zlib
 from pathlib import Path
-from typing import Iterable
+from typing import Callable, Iterable
 
 from PIL import Image, ImageDraw
 
@@ -37,14 +38,26 @@ FDATA_UI_ICONS = "0x2caf44e9.fdata"
 FID_COMBAT_HUD = 0x975B7775
 FDATA_COMBAT_HUD = "0xcc3ddbb3.fdata"
 
+# Multi-texture linear-BC3 HUD pack (136 textures):
+#   - tex #73 (2048x1024): active white-circle B/X/Y/A + R/ZR (R1 radial & floating X Finish)
+#   - tex #61 (2048x512):  32 dark radial-diamond X/Y/A/B glyphs
+FID_HUD_PACK = 0xA9EEF982
+FDATA_HUD_PACK = "0xb09b93d8.fdata"
+
+# Multi-texture linear-BC3 HUD backdrop pack inside 0x6df2ba2a.fdata (64 textures):
+#   - tex #19 (2048x1024): 12 dark radial-diamond X/Y/A/B glyphs
+# Redirected into 0xcc3ddbb3.fdata via root.rdb so we never duplicate the 110 MiB 0x6df2ba2a.fdata.
+FID_HUD_BG_PACK = 0xB01FF6EC
+FDATA_HUD_BG_PACK = "0x6df2ba2a.fdata"
+
 # Button mappings: Switch logical button -> PlayStation DualSense symbol.
-# Default "ps5" matches runtime's pad_layout=auto (XBOX_PADS on DualSense):
+# Default "nintendo" matches pad_layout=nintendo (1:1 positional DualSense diamond):
+#   Triangle (Top) = X, Square (Left) = Y, Cross (Bottom) = B, Circle (Right) = A.
+# Optional "ps5" matches pad_layout=xbox (Western Cross=Confirm / Circle=Cancel):
 #   Cross (South) = A, Circle (East) = B, Square (West) = X, Triangle (North) = Y.
-# Optional "nintendo" matches pad_layout=nintendo (positional diamond):
-#   Circle (East) = A, Cross (South) = B, Triangle (North) = X, Square (West) = Y.
 LAYOUT_MAPS: dict[str, dict[str, str]] = {
-    "ps5": {"A": "cross", "B": "circle", "X": "square", "Y": "triangle"},
     "nintendo": {"A": "circle", "B": "cross", "X": "triangle", "Y": "square"},
+    "ps5": {"A": "cross", "B": "circle", "X": "square", "Y": "triangle"},
 }
 
 # Exact icon bounding boxes in 0x26d64c25 (1024x1024).
@@ -122,6 +135,76 @@ COMBAT_GLYPHS: list[tuple[str, float, float]] = [
     ("B", 1419.0, 862.5),
     ("B", 1552.0, 862.5),
     ("B", 1685.0, 862.5),
+]
+
+# Exact icon bounding boxes in 0xa9eef982 tex #73 (2048x1024 linear BC3):
+# active white-circle B/X/Y/A + R/ZR used by R1 radial menu & world-space Finish prompts.
+HUD_PACK_73_FACE_BOXES: dict[str, tuple[int, int, int, int]] = {
+    "B": (993, 545, 1035, 587),
+    "X": (1047, 545, 1089, 587),
+    "Y": (1101, 545, 1143, 587),
+    "A": (1489, 541, 1531, 583),
+}
+
+HUD_PACK_73_SHOULDER_BOXES: dict[str, tuple[int, int, int, int]] = {
+    "R": (1209, 550, 1249, 582),
+    "ZR": (1781, 586, 1819, 622),
+}
+
+# Exact 32 face-button glyph centers in 0xa9eef982 tex #61 (2048x512 linear BC3).
+HUD_PACK_61_GLYPHS: list[tuple[str, float, float]] = [
+    # Row 1 - X (top)
+    ("X", 211.5, 175.5),
+    ("X", 345.5, 175.5),
+    ("X", 613.5, 175.5),
+    ("X", 747.5, 176.0),
+    ("X", 1149.5, 175.5),
+    ("X", 1283.5, 175.5),
+    ("X", 1685.5, 175.5),
+    # Row 1 - Y (left) & A (right)
+    ("Y", 175.0, 211.5),
+    ("Y", 309.0, 211.5),
+    ("Y", 443.0, 211.5),
+    ("Y", 711.5, 212.0),
+    ("A", 783.5, 211.5),
+    ("Y", 845.0, 211.5),
+    ("Y", 1247.0, 211.5),
+    ("A", 1319.0, 211.5),
+    ("Y", 1381.0, 211.5),
+    ("A", 1453.0, 211.5),
+    ("A", 1587.5, 211.5),
+    ("A", 1721.0, 211.5),
+    ("Y", 1783.0, 211.5),
+    ("A", 1855.0, 211.5),
+    ("A", 1989.0, 211.5),
+    # Row 1 - B (bottom)
+    ("B", 211.0, 247.5),
+    ("B", 747.0, 248.0),
+    ("B", 881.0, 247.5),
+    ("B", 1015.0, 247.5),
+    ("B", 1149.0, 247.5),
+    ("B", 1819.0, 247.5),
+    ("B", 1953.0, 247.5),
+    # Row 2 - X, A, B
+    ("X", 211.5, 309.5),
+    ("A", 247.0, 345.5),
+    ("B", 211.0, 381.5),
+]
+
+# Exact 12 face-button glyph centers in 0xb01ff6ec tex #19 (2048x1024 linear BC3).
+HUD_BG_19_GLYPHS: list[tuple[str, float, float]] = [
+    ("X", 65.5, 661.5),
+    ("A", 101.5, 697.5),
+    ("B", 65.0, 733.5),
+    ("X", 1871.5, 346.0),
+    ("Y", 1835.0, 381.5),
+    ("B", 1871.0, 417.5),
+    ("X", 1871.5, 479.5),
+    ("Y", 1835.5, 515.5),
+    ("A", 1907.0, 515.5),
+    ("Y", 1835.5, 649.5),
+    ("A", 1907.0, 649.5),
+    ("B", 1871.0, 685.5),
 ]
 
 
@@ -516,6 +599,19 @@ def _patch_combat_glyph(img: Image.Image, cx: float, cy: float, sym: str) -> tup
     else:
         bg_rgb = (10, 10, 10)
 
+    # Sample foreground letter color so dim-gray inactive and bright-cream active slots match natively.
+    fg_rgb = (224, 224, 224)
+    best_lum = 0
+    for sy in range(y0 + 3, y1 - 3):
+        for sx in range(x0 + 3, x1 - 3):
+            r, g, b, a = px[sx, sy]
+            lum = 30 * r + 59 * g + 11 * b
+            if a > 180 and lum > best_lum:
+                best_lum = lum
+                fg_rgb = (r, g, b)
+    if best_lum < 7500:  # < ~75 avg luminance -> fall back to crisp light gray
+        fg_rgb = (224, 224, 224)
+
     # Render 4x supersampled PS symbol
     ss = 4
     sz = 24
@@ -527,7 +623,7 @@ def _patch_combat_glyph(img: Image.Image, cx: float, cy: float, sym: str) -> tup
         (sz * ss) / 2.0,
         (sz * ss) / 2.0,
         radius=9.2 * ss,
-        color=(224, 224, 224, 255),
+        color=(fg_rgb[0], fg_rgb[1], fg_rgb[2], 255),
         stroke=2.1 * ss,
     )
     sym_img = patch.resize((sz, sz), Image.Resampling.LANCZOS)
@@ -554,26 +650,24 @@ def _patch_combat_glyph(img: Image.Image, cx: float, cy: float, sym: str) -> tup
 # ---------------------------------------------------------------------------
 # KTGL PDRK0000 / IDRK0000 / root.rdb reader & uncompressed writer
 # ---------------------------------------------------------------------------
-def decompress_single_fdata(path: Path) -> tuple[bytes, bytes, bytes]:
-    """Read a single-entry PDRK0000/IDRK0000 .fdata.
+def decompress_idrk_entry(raw: bytes, entry_off: int = 0) -> tuple[bytes, bytes]:
+    """Decompress one IDRK0000 entry starting at `entry_off` in `raw`.
 
-    Returns (pdrk_hdr_16b, idrk_hdr_full, decompressed_g1t).
+    Returns (idrk_hdr_full, decompressed_payload).
     """
-    raw = path.read_bytes()
-    if raw[:8] != b"PDRK0000" or raw[0x10:0x18] != b"IDRK0000":
-        raise ValueError(f"Unsupported .fdata header in {path}")
-    entry_sz, comp_sz, uncomp_sz, hdr_extra, fid, kid, flags = struct.unpack_from("<QQQIIII", raw, 0x18)
+    if raw[entry_off : entry_off + 8] != b"IDRK0000":
+        raise ValueError(f"Missing IDRK0000 magic at offset 0x{entry_off:x}")
+    entry_sz, comp_sz, uncomp_sz, hdr_extra, fid, kid, flags = struct.unpack_from("<QQQIIII", raw, entry_off + 8)
     idrk_hdr_len = entry_sz - comp_sz
-    pdrk_hdr = raw[:0x10]
-    idrk_hdr = raw[0x10 : 0x10 + idrk_hdr_len]
+    idrk_hdr = raw[entry_off : entry_off + idrk_hdr_len]
 
     if (flags & 0x00400000) == 0:
-        return pdrk_hdr, idrk_hdr, raw[0x10 + idrk_hdr_len : 0x10 + entry_sz]
+        return idrk_hdr, raw[entry_off + idrk_hdr_len : entry_off + entry_sz]
 
     # 10-byte chunk framing: uint16 clen + 8-byte meta + zlib stream
     out = bytearray()
-    p = 0x10 + idrk_hdr_len
-    end = 0x10 + entry_sz
+    p = entry_off + idrk_hdr_len
+    end = entry_off + entry_sz
     while p + 10 <= end and len(out) < uncomp_sz:
         clen = struct.unpack_from("<H", raw, p)[0]
         if clen == 0:
@@ -581,16 +675,31 @@ def decompress_single_fdata(path: Path) -> tuple[bytes, bytes, bytes]:
         out.extend(zlib.decompress(raw[p + 10 : p + 10 + clen]))
         p += 10 + clen
     if len(out) != uncomp_sz:
-        raise ValueError(f"Decompression size mismatch in {path}: got {len(out)}, expected {uncomp_sz}")
-    return pdrk_hdr, idrk_hdr, bytes(out)
+        raise ValueError(f"Decompression size mismatch for fid=0x{fid:08x}: got {len(out)}, expected {uncomp_sz}")
+    return idrk_hdr, bytes(out)
 
 
-def append_uncompressed_fdata(orig_fdata: bytes, orig_idrk_hdr: bytes, payload: bytes) -> tuple[bytes, int, int]:
-    """Append an uncompressed IDRK0000 entry to the end of orig_fdata (16-byte aligned).
+def decompress_single_fdata_bytes(raw: bytes) -> tuple[bytes, bytes, bytes]:
+    """Read a single-entry PDRK0000/IDRK0000 .fdata buffer.
 
-    Preserves every existing entry in orig_fdata at its original byte offset.
-    Returns (new_fdata_bytes, new_entry_offset, new_entry_sz).
+    Returns (pdrk_hdr_16b, idrk_hdr_full, decompressed_g1t).
     """
+    if raw[:8] != b"PDRK0000" or raw[0x10:0x18] != b"IDRK0000":
+        raise ValueError("Unsupported .fdata header")
+    pdrk_hdr = raw[:0x10]
+    idrk_hdr, payload = decompress_idrk_entry(raw, 0x10)
+    return pdrk_hdr, idrk_hdr, payload
+
+
+def decompress_single_fdata(path: Path) -> tuple[bytes, bytes, bytes]:
+    """Read a single-entry PDRK0000/IDRK0000 .fdata file.
+
+    Returns (pdrk_hdr_16b, idrk_hdr_full, decompressed_g1t).
+    """
+    return decompress_single_fdata_bytes(path.read_bytes())
+
+
+def _build_uncompressed_idrk_hdr(orig_idrk_hdr: bytes, payload: bytes) -> tuple[bytes, int]:
     hdr = bytearray(orig_idrk_hdr)
     hdr_len = len(hdr)
     payload_len = len(payload)
@@ -601,14 +710,57 @@ def append_uncompressed_fdata(orig_fdata: bytes, orig_idrk_hdr: bytes, payload: 
     orig_flags = struct.unpack_from("<I", hdr, 0x2C)[0]
     struct.pack_into("<I", hdr, 0x2C, orig_flags & ~0x00400000)
     struct.pack_into("<I", hdr, 0x30, zlib.crc32(payload) & 0xFFFFFFFF)
+    return bytes(hdr), entry_sz
 
+
+def build_single_uncompressed_fdata(pdrk_hdr: bytes, orig_idrk_hdr: bytes, payload: bytes) -> tuple[bytes, int, int]:
+    """Build a standalone single-entry uncompressed PDRK0000/IDRK0000 .fdata (offset 0x10)."""
+    hdr_bytes, entry_sz = _build_uncompressed_idrk_hdr(orig_idrk_hdr, payload)
+    return pdrk_hdr[:0x10] + hdr_bytes + payload, 0x10, entry_sz
+
+
+def append_uncompressed_fdata(orig_fdata: bytes, orig_idrk_hdr: bytes, payload: bytes) -> tuple[bytes, int, int]:
+    """Append an uncompressed IDRK0000 entry to the end of orig_fdata (16-byte aligned).
+
+    Preserves every existing entry in orig_fdata at its original byte offset.
+    Returns (new_fdata_bytes, new_entry_offset, new_entry_sz).
+    """
+    hdr_bytes, entry_sz = _build_uncompressed_idrk_hdr(orig_idrk_hdr, payload)
     pad = (-len(orig_fdata)) & 0xF
     new_off = len(orig_fdata) + pad
-    return orig_fdata + (b"\x00" * pad) + bytes(hdr) + payload, new_off, entry_sz
+    return orig_fdata + (b"\x00" * pad) + hdr_bytes + payload, new_off, entry_sz
 
 
-def patch_root_rdb(orig_rdb: bytes, updates: dict[int, tuple[int, int, int]]) -> bytes:
-    """Patch root.rdb entries for fids in `updates`: fid -> (new_off, new_entry_sz, new_uncomp_sz)."""
+def find_root_rdb_locator(orig_rdb: bytes, target_fid: int) -> tuple[int, int, int] | None:
+    """Return (fdata_off, fdata_entry_sz, rdx_idx) for `target_fid` in root.rdb, or None."""
+    pos = 0x20
+    while pos + 0x38 <= len(orig_rdb):
+        if orig_rdb[pos : pos + 8] != b"IDRK0000":
+            nxt = orig_rdb.find(b"IDRK0000", pos)
+            if nxt < 0:
+                break
+            pos = nxt
+        entry_sz, ext_sz, _uncomp_sz, _hdr_extra = struct.unpack_from("<QQQI", orig_rdb, pos + 8)
+        fid, _kid, _flags = struct.unpack_from("<III", orig_rdb, pos + 0x24)
+        if fid == target_fid:
+            loc_off = pos + entry_sz - ext_sz
+            if ext_sz == 13 and orig_rdb[loc_off] == 0x01 and orig_rdb[loc_off + 1] == 0x04:
+                f_off, f_sz, rdx_idx = struct.unpack_from("<IIH", orig_rdb, loc_off + 2)
+                return f_off, f_sz, rdx_idx
+            return None
+        pos += (entry_sz + 3) & ~3
+    return None
+
+
+def patch_root_rdb(
+    orig_rdb: bytes,
+    updates: dict[int, tuple[int, int, int] | tuple[int, int, int, int]],
+) -> bytes:
+    """Patch root.rdb entries for fids in `updates`.
+
+    Each value is `(new_off, new_entry_sz, new_uncomp_sz)` or
+    `(new_off, new_entry_sz, new_uncomp_sz, new_rdx_idx)`.
+    """
     rdb = bytearray(orig_rdb)
     pos = 0x20
     patched = 0
@@ -621,15 +773,19 @@ def patch_root_rdb(orig_rdb: bytes, updates: dict[int, tuple[int, int, int]]) ->
         entry_sz, ext_sz, uncomp_sz, hdr_extra = struct.unpack_from("<QQQI", rdb, pos + 8)
         fid, kid, flags = struct.unpack_from("<III", rdb, pos + 0x24)
         if fid in updates:
-            new_off, new_fdata_entry_sz, new_uncomp_sz = updates[fid]
+            upd = updates[fid]
+            new_off, new_fdata_entry_sz, new_uncomp_sz = upd[0], upd[1], upd[2]
+            new_rdx_idx = upd[3] if len(upd) >= 4 else None
             # Clear compressed bit (0x00400000), keep external .fdata bit (0x00020000)
             struct.pack_into("<Q", rdb, pos + 24, new_uncomp_sz)
             struct.pack_into("<I", rdb, pos + 0x2C, flags & ~0x00400000)
             # Update 13-byte locator at end of record:
-            # [0]=0x01, [1]=0x04, [2..5]=u32 offset, [6..9]=u32 fdata_entry_sz, [10..12]=rdx_idx
+            # [0]=0x01, [1]=0x04, [2..5]=u32 offset, [6..9]=u32 fdata_entry_sz, [10..11]=u16 rdx_idx, [12]=0x00
             loc_off = pos + entry_sz - ext_sz
             if ext_sz == 13 and rdb[loc_off] == 0x01 and rdb[loc_off + 1] == 0x04:
                 struct.pack_into("<II", rdb, loc_off + 2, new_off, new_fdata_entry_sz)
+                if new_rdx_idx is not None:
+                    struct.pack_into("<H", rdb, loc_off + 10, new_rdx_idx)
             else:
                 raise ValueError(f"Unexpected root.rdb locator for fid=0x{fid:08x}: ext_sz={ext_sz}")
             patched += 1
@@ -641,63 +797,125 @@ def patch_root_rdb(orig_rdb: bytes, updates: dict[int, tuple[int, int, int]]) ->
     return bytes(rdb)
 
 
-def _find_romfs_file(romfs_dirs: list[Path], rel: str) -> Path:
-    for d in romfs_dirs:
-        p = d / rel
-        if p.is_file():
-            return p
-    raise FileNotFoundError(f"Could not find {rel} in {[str(d) for d in romfs_dirs]}")
+class _RomFSReader:
+    """Read files or byte slices from loose RomFS directories or packed romfs.bin + index.json."""
+
+    def __init__(self, romfs_dirs: list[Path]) -> None:
+        self.romfs_dirs = romfs_dirs
+        self._packed: list[tuple[Path, dict[str, tuple[int, int]]]] = []
+        for d in romfs_dirs:
+            idx_path = d / "index.json"
+            bin_path = d / "romfs.bin"
+            if idx_path.is_file() and bin_path.is_file():
+                idx = json.loads(idx_path.read_text(encoding="utf-8"))
+                by_path = {e["path"]: (int(e["offset"]), int(e["size"])) for e in idx.get("files", [])}
+                self._packed.append((bin_path, by_path))
+
+    def exists(self, rel: str) -> bool:
+        for d in self.romfs_dirs:
+            if (d / rel).is_file():
+                return True
+        return any(rel in by_path for _, by_path in self._packed)
+
+    def read_bytes(self, rel: str, offset: int | None = None, size: int | None = None) -> bytes:
+        for d in self.romfs_dirs:
+            p = d / rel
+            if p.is_file():
+                if offset is None and size is None:
+                    return p.read_bytes()
+                with p.open("rb") as f:
+                    if offset:
+                        f.seek(offset)
+                    return f.read(size if size is not None else -1)
+        for bin_path, by_path in self._packed:
+            if rel in by_path:
+                base_off, total_sz = by_path[rel]
+                off = offset or 0
+                ln = (total_sz - off) if size is None else min(size, total_sz - off)
+                with bin_path.open("rb") as f:
+                    f.seek(base_off + off)
+                    return f.read(ln)
+        raise FileNotFoundError(f"Could not find {rel} in {[str(d) for d in self.romfs_dirs]}")
+
+
+def _patch_g1t_linear_bc3_subtexture(
+    g1t: bytearray,
+    tex_idx: int,
+    patcher: Callable[[Image.Image], list[tuple[int, int, int, int]]],
+) -> Image.Image:
+    """Decode one linear BC3 (fmt=0x5b) subtexture inside a multi-texture G1T, patch it, and re-encode dirty blocks."""
+    _total_sz, tbl_off, n_tex, _plat = struct.unpack_from("<IIII", g1t, 8)
+    if tex_idx < 0 or tex_idx >= n_tex:
+        raise IndexError(f"G1T subtexture index {tex_idx} out of range (n_tex={n_tex})")
+    offs = [struct.unpack_from("<I", g1t, tbl_off + 4 * j)[0] for j in range(n_tex)]
+    thdr = tbl_off + offs[tex_idx]
+    nxt = tbl_off + offs[tex_idx + 1] if tex_idx + 1 < n_tex else len(g1t)
+    fmt = g1t[thdr + 1]
+    dims = g1t[thdr + 2]
+    w, h = 1 << (dims & 0xF), 1 << ((dims >> 4) & 0xF)
+    ext = g1t[thdr + 7]
+    extra = struct.unpack_from("<I", g1t, thdr + 8)[0] if (ext & 0x10) else 0
+    pix = thdr + 8 + extra
+    psz = nxt - pix
+    if fmt != 0x5B or psz != w * h:
+        raise ValueError(f"Unexpected G1T subtexture #{tex_idx}: fmt=0x{fmt:02x} {w}x{h} psz={psz}")
+    lin = bytearray(g1t[pix:nxt])
+    img = decode_bc3_linear(lin, w, h)
+    dirty = patcher(img)
+    patch_bc3_blocks(lin, img, dirty)
+    g1t[pix:nxt] = lin
+    return decode_bc3_linear(lin, w, h)
 
 
 def generate_ps_prompts_mod(
     romfs_dirs: list[Path],
     out_mods_dir: Path,
-    layout: str = "ps5",
+    layout: str = "nintendo",
     preview_dir: Path | None = None,
 ) -> dict[str, Path]:
     """Generate the DualSense button prompt overlay under out_mods_dir/b6e28c40/."""
     if layout not in LAYOUT_MAPS:
         raise ValueError(f"Unsupported layout {layout!r}; expected one of {list(LAYOUT_MAPS)}")
     lmap = LAYOUT_MAPS[layout]
+    reader = _RomFSReader(romfs_dirs)
 
     out_b6 = out_mods_dir / "b6e28c40"
     out_b6.mkdir(parents=True, exist_ok=True)
     if preview_dir is not None:
         preview_dir.mkdir(parents=True, exist_ok=True)
 
-    rdb_updates: dict[int, tuple[int, int, int]] = {}
+    orig_rdb_bytes = reader.read_bytes("b6e28c40/root.rdb")
+    rdb_updates: dict[int, tuple[int, int, int] | tuple[int, int, int, int]] = {}
     outputs: dict[str, Path] = {}
+    manifest_entries: list[tuple[str, bytes, bytes]] = []
 
-    # 1. Patch 0x26d64c25 (0x2caf44e9.fdata) — 1024x1024 inline UI prompts
-    p_ui = _find_romfs_file(romfs_dirs, f"b6e28c40/{FDATA_UI_ICONS}")
-    orig_fdata_ui = p_ui.read_bytes()
-    pdrk_ui, idrk_ui, g1t_ui = decompress_single_fdata(p_ui)
-    w_ui, h_ui = 1024, 1024
-    pix_off_ui = 0x34
-    lin_ui = deswizzle_nx2(g1t_ui[pix_off_ui:], w_ui // 4, h_ui // 4, 16, 4)
-    img_ui = decode_bc3_linear(lin_ui, w_ui, h_ui)
-
-    dirty_ui: list[tuple[int, int, int, int]] = []
-    # Face buttons A, B, X, Y
-    for btn, box in UI_FACE_BOXES.items():
-        x0, y0, x1, y1 = box
-        icon = _render_ui_face_button((x1 - x0, y1 - y0), lmap[btn])
-        img_ui.paste(icon, (x0, y0))
-        dirty_ui.append(box)
-    # Shoulder / trigger buttons L, R, ZL, ZR -> L1, R1, L2, R2
     shoulder_labels = {
         "L": ("L1", False, False),
         "R": ("R1", False, True),
         "ZL": ("L2", True, False),
         "ZR": ("R2", True, True),
     }
+
+    # 1. Patch 0x26d64c25 (0x2caf44e9.fdata) — 1024x1024 swizzled BC3 inline UI prompts
+    orig_fdata_ui = reader.read_bytes(f"b6e28c40/{FDATA_UI_ICONS}")
+    _pdrk_ui, idrk_ui, g1t_ui = decompress_single_fdata_bytes(orig_fdata_ui)
+    w_ui, h_ui = 1024, 1024
+    pix_off_ui = 0x34
+    lin_ui = deswizzle_nx2(g1t_ui[pix_off_ui:], w_ui // 4, h_ui // 4, 16, 4)
+    img_ui = decode_bc3_linear(lin_ui, w_ui, h_ui)
+
+    dirty_ui: list[tuple[int, int, int, int]] = []
+    for btn, box in UI_FACE_BOXES.items():
+        x0, y0, x1, y1 = box
+        icon = _render_ui_face_button((x1 - x0, y1 - y0), lmap[btn])
+        img_ui.paste(icon, (x0, y0))
+        dirty_ui.append(box)
     for btn, box in UI_SHOULDER_BOXES.items():
         x0, y0, x1, y1 = box
         lbl, is_trig, is_r = shoulder_labels[btn]
         icon = _render_ui_shoulder((x1 - x0, y1 - y0), lbl, is_trig, is_r)
         img_ui.paste(icon, (x0, y0))
         dirty_ui.append(box)
-    # System buttons + / - -> Options / Touchpad
     for kind, box in UI_SYSTEM_BOXES.items():
         x0, y0, x1, y1 = box
         icon = _render_ui_system_icon((x1 - x0, y1 - y0), kind)
@@ -712,19 +930,18 @@ def generate_ps_prompts_mod(
     out_ui.write_bytes(fdata_ui)
     rdb_updates[FID_UI_ICONS] = (off_ui, entry_sz_ui, len(new_g1t_ui))
     outputs["ui_icons"] = out_ui
+    manifest_entries.append((f"b6e28c40/{FDATA_UI_ICONS}", fdata_ui, orig_fdata_ui))
 
     if preview_dir is not None:
-        # Round-trip decode from the actual swizzled output to verify 100% fidelity!
         rt_ui = decode_bc3_linear(deswizzle_nx2(new_g1t_ui[pix_off_ui:], w_ui // 4, h_ui // 4, 16, 4), w_ui, h_ui)
         crop = rt_ui.crop((0, 456, 1024, 676))
         bg = Image.new("RGBA", crop.size, (26, 30, 38, 255))
         bg.alpha_composite(crop)
         bg.save(preview_dir / f"preview_ui_{layout}.png")
 
-    # 2. Patch 0x975b7775 (0xcc3ddbb3.fdata) — 2048x1024 combat HUD clusters
-    p_hud = _find_romfs_file(romfs_dirs, f"b6e28c40/{FDATA_COMBAT_HUD}")
-    orig_fdata_hud = p_hud.read_bytes()
-    pdrk_hud, idrk_hud, g1t_hud = decompress_single_fdata(p_hud)
+    # 2. Patch 0x975b7775 (0xcc3ddbb3.fdata) — 2048x1024 swizzled BC3 combat HUD clusters
+    orig_fdata_hud = reader.read_bytes(f"b6e28c40/{FDATA_COMBAT_HUD}")
+    _pdrk_hud, idrk_hud, g1t_hud = decompress_single_fdata_bytes(orig_fdata_hud)
     w_hud, h_hud = 2048, 1024
     pix_off_hud = 0x34
     lin_hud = deswizzle_nx2(g1t_hud[pix_off_hud:], w_hud // 4, h_hud // 4, 16, 4)
@@ -738,10 +955,7 @@ def generate_ps_prompts_mod(
     swiz_hud = swizzle_nx2(lin_hud, w_hud // 4, h_hud // 4, 16, 4)
     new_g1t_hud = g1t_hud[:pix_off_hud] + bytes(swiz_hud)
     fdata_hud, off_hud, entry_sz_hud = append_uncompressed_fdata(orig_fdata_hud, idrk_hud, new_g1t_hud)
-    out_hud = out_b6 / FDATA_COMBAT_HUD
-    out_hud.write_bytes(fdata_hud)
     rdb_updates[FID_COMBAT_HUD] = (off_hud, entry_sz_hud, len(new_g1t_hud))
-    outputs["combat_hud"] = out_hud
 
     if preview_dir is not None:
         rt_hud = decode_bc3_linear(deswizzle_nx2(new_g1t_hud[pix_off_hud:], w_hud // 4, h_hud // 4, 16, 4), w_hud, h_hud)
@@ -750,23 +964,97 @@ def generate_ps_prompts_mod(
         bg.alpha_composite(crop)
         bg.save(preview_dir / f"preview_hud_{layout}.png")
 
-    # 3. Patch root.rdb
-    p_rdb = _find_romfs_file(romfs_dirs, "b6e28c40/root.rdb")
-    orig_rdb_bytes = p_rdb.read_bytes()
+    # 3. Patch 0xb01ff6ec (tex #19 from 0x6df2ba2a.fdata) and append onto 0xcc3ddbb3.fdata
+    #    via root.rdb rdx_idx redirection so we avoid duplicating the 110 MiB 0x6df2ba2a.fdata.
+    loc_hud = find_root_rdb_locator(orig_rdb_bytes, FID_COMBAT_HUD)
+    loc_bg = find_root_rdb_locator(orig_rdb_bytes, FID_HUD_BG_PACK)
+    if loc_hud is not None and loc_bg is not None and reader.exists(f"b6e28c40/{FDATA_HUD_BG_PACK}"):
+        bg_off, bg_sz, _bg_rdx = loc_bg
+        hud_rdx = loc_hud[2]
+        raw_bg_entry = reader.read_bytes(f"b6e28c40/{FDATA_HUD_BG_PACK}", offset=bg_off, size=bg_sz)
+        idrk_bg, g1t_bg_bytes = decompress_idrk_entry(raw_bg_entry, 0)
+        g1t_bg = bytearray(g1t_bg_bytes)
+
+        def _patch_bg_19(im: Image.Image) -> list[tuple[int, int, int, int]]:
+            return [_patch_combat_glyph(im, cx, cy, lmap[btn]) for btn, cx, cy in HUD_BG_19_GLYPHS]
+
+        rt_bg19 = _patch_g1t_linear_bc3_subtexture(g1t_bg, 19, _patch_bg_19)
+        fdata_hud, off_bg, entry_sz_bg = append_uncompressed_fdata(fdata_hud, idrk_bg, bytes(g1t_bg))
+        rdb_updates[FID_HUD_BG_PACK] = (off_bg, entry_sz_bg, len(g1t_bg), hud_rdx)
+        if preview_dir is not None:
+            prev_bg = Image.new("RGBA", (420, 460), (26, 30, 38, 255))
+            prev_bg.alpha_composite(rt_bg19.crop((0, 600, 160, 800)), (0, 0))
+            prev_bg.alpha_composite(rt_bg19.crop((1790, 310, 1970, 760)), (180, 0))
+            prev_bg.save(preview_dir / f"preview_hud_bg19_{layout}.png")
+
+    out_hud = out_b6 / FDATA_COMBAT_HUD
+    out_hud.write_bytes(fdata_hud)
+    outputs["combat_hud"] = out_hud
+    manifest_entries.append((f"b6e28c40/{FDATA_COMBAT_HUD}", fdata_hud, orig_fdata_hud))
+
+    # 4. Patch 0xa9eef982 (0xb09b93d8.fdata) — 136-texture linear BC3 HUD pack:
+    #    - tex #73 (2048x1024): active white-circle B/X/Y/A + R/ZR (R1 radial & floating X Finish)
+    #    - tex #61 (2048x512):  32 dark radial-diamond X/Y/A/B glyphs
+    if find_root_rdb_locator(orig_rdb_bytes, FID_HUD_PACK) is not None and reader.exists(f"b6e28c40/{FDATA_HUD_PACK}"):
+        orig_fdata_pack = reader.read_bytes(f"b6e28c40/{FDATA_HUD_PACK}")
+        pdrk_pack, idrk_pack, g1t_pack_bytes = decompress_single_fdata_bytes(orig_fdata_pack)
+        g1t_pack = bytearray(g1t_pack_bytes)
+
+        def _patch_pack_73(im: Image.Image) -> list[tuple[int, int, int, int]]:
+            dirty: list[tuple[int, int, int, int]] = []
+            for btn, box in HUD_PACK_73_FACE_BOXES.items():
+                x0, y0, x1, y1 = box
+                icon = _render_ui_face_button((x1 - x0, y1 - y0), lmap[btn])
+                im.paste(icon, (x0, y0))
+                dirty.append(box)
+            for btn, box in HUD_PACK_73_SHOULDER_BOXES.items():
+                x0, y0, x1, y1 = box
+                lbl, is_trig, is_r = shoulder_labels[btn]
+                icon = _render_ui_shoulder((x1 - x0, y1 - y0), lbl, is_trig, is_r)
+                im.paste(icon, (x0, y0))
+                dirty.append(box)
+            return dirty
+
+        def _patch_pack_61(im: Image.Image) -> list[tuple[int, int, int, int]]:
+            return [_patch_combat_glyph(im, cx, cy, lmap[btn]) for btn, cx, cy in HUD_PACK_61_GLYPHS]
+
+        rt_p73 = _patch_g1t_linear_bc3_subtexture(g1t_pack, 73, _patch_pack_73)
+        rt_p61 = _patch_g1t_linear_bc3_subtexture(g1t_pack, 61, _patch_pack_61)
+        fdata_pack, off_pack, entry_sz_pack = build_single_uncompressed_fdata(pdrk_pack, idrk_pack, bytes(g1t_pack))
+        out_pack = out_b6 / FDATA_HUD_PACK
+        out_pack.write_bytes(fdata_pack)
+        rdb_updates[FID_HUD_PACK] = (off_pack, entry_sz_pack, len(g1t_pack))
+        outputs["hud_pack"] = out_pack
+        manifest_entries.append((f"b6e28c40/{FDATA_HUD_PACK}", fdata_pack, orig_fdata_pack))
+
+        if preview_dir is not None:
+            crop73 = rt_p73.crop((960, 520, 1920, 660))
+            bg73 = Image.new("RGBA", crop73.size, (26, 30, 38, 255))
+            bg73.alpha_composite(crop73)
+            bg73.save(preview_dir / f"preview_hud_pack73_{layout}.png")
+
+            crop61 = rt_p61.crop((0, 130, 2048, 430))
+            bg61 = Image.new("RGBA", crop61.size, (26, 30, 38, 255))
+            bg61.alpha_composite(crop61)
+            bg61.save(preview_dir / f"preview_hud_pack61_{layout}.png")
+
+    # 5. Patch root.rdb
     new_rdb = patch_root_rdb(orig_rdb_bytes, rdb_updates)
     out_rdb = out_b6 / "root.rdb"
     out_rdb.write_bytes(new_rdb)
     outputs["root_rdb"] = out_rdb
+    manifest_entries.append(("b6e28c40/root.rdb", new_rdb, orig_rdb_bytes))
 
-    # 4. Write manifest.tsv for runtime RomFS overlay loader (romfs.c)
+    # 6. Write manifest.tsv for runtime RomFS overlay loader (romfs.c)
     def _sha256(data: bytes) -> str:
         return hashlib.sha256(data).hexdigest()
 
     manifest_rows = [
         "# PlayStation DualSense button prompts overlay (generated locally from user RomFS)",
-        f"b6e28c40/{FDATA_UI_ICONS}\t{len(fdata_ui)}\t{_sha256(fdata_ui)}\t{_sha256(orig_fdata_ui)}",
-        f"b6e28c40/{FDATA_COMBAT_HUD}\t{len(fdata_hud)}\t{_sha256(fdata_hud)}\t{_sha256(orig_fdata_hud)}",
-        f"b6e28c40/root.rdb\t{len(new_rdb)}\t{_sha256(new_rdb)}\t{_sha256(orig_rdb_bytes)}",
+        *(
+            f"{rel}\t{len(new_b)}\t{_sha256(new_b)}\t{_sha256(orig_b)}"
+            for rel, new_b, orig_b in manifest_entries
+        ),
     ]
     out_manifest = out_mods_dir / "manifest.tsv"
     out_manifest.write_text("\n".join(manifest_rows) + "\n", encoding="utf-8")
@@ -777,9 +1065,9 @@ def generate_ps_prompts_mod(
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Generate PlayStation DualSense button prompts mod for KTGL")
-    ap.add_argument("--romfs", action="append", required=True, help="Decrypted romfs dir (pass update first, base second)")
+    ap.add_argument("--romfs", action="append", required=True, help="Decrypted romfs dir or packed romfs.bin dir")
     ap.add_argument("--out", required=True, help="Output mods/ directory (writes <out>/b6e28c40/...)")
-    ap.add_argument("--layout", choices=["ps5", "nintendo"], default="ps5", help="Button prompt layout (default: ps5)")
+    ap.add_argument("--layout", choices=["nintendo", "ps5"], default="nintendo", help="Button prompt layout (default: nintendo 1:1 diamond)")
     ap.add_argument("--preview-dir", default=None, help="Optional directory to save round-trip PNG previews")
     args = ap.parse_args()
 

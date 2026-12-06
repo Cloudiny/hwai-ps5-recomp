@@ -84,7 +84,19 @@ def test_gen_ps5_ini_fsr3_and_storage(tmp_path: Path) -> None:
     assert f"shader_cache = /mnt/ext1/{DATA_SLUG}/shader-cache" in text
     assert "memory = import" in text
     assert f"xlate_id = {'a' * 64}" in text
+    assert "pad_layout = nintendo" in text
+    assert "xlate =" not in text
+    assert "listen://" not in text
     assert XLATE_BIN_NAME and INI_NAME
+
+
+def test_ps5_xlate_bridge_accept_is_nonblocking_and_bounded() -> None:
+    src = (Path(__file__).resolve().parent.parent / "ps5" / "port_platform_ps5.c").read_text(encoding="utf-8")
+    assert "#include <poll.h>" in src
+    assert "xlate_set_nonblock(lfd, 1)" in src
+    assert "xlate_poll_fd(lfd, POLLIN" in src
+    assert "xlate_set_nonblock(s, 0)" in src
+    assert "XLATE_RETRY_COOLDOWN_NS" in src
 
 
 def test_preflight_audit_detects_nvn2_and_scenario(tmp_path: Path) -> None:

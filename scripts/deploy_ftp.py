@@ -32,7 +32,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--storage", choices=SUPPORTED_STORAGE_ROOTS, default="/data")
     parser.add_argument("--ini", type=Path, default=None, help=f"Optional override for {INI_NAME}")
     parser.add_argument("--prompts-dir", type=Path, default=DEFAULT_PROMPTS_DIR)
-    parser.add_argument("--prompts-layout", choices=("western", "nintendo"), default="western")
+    parser.add_argument("--prompts-layout", choices=("nintendo", "western"), default="nintendo")
     parser.add_argument("--shaders-dir", type=Path, default=DEFAULT_SHADER_CACHE_DIR)
     parser.add_argument("--include-shaders", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--include-prompts", action=argparse.BooleanOptionalAction, default=True)

@@ -31,6 +31,7 @@ DEFAULT_OUT_PATH = Path(f"/data/{DATA_SLUG}/{INI_NAME}")
 VALID_RES = ("1920x1080", "2560x1440", "3840x2160")
 VALID_HZ = (60, 120)
 VALID_FRAME_GEN = ("off", "fsr3")
+VALID_PAD_LAYOUT = ("nintendo", "xbox", "auto")
 
 
 def _detect_default_xlate_id() -> str | None:
@@ -54,6 +55,7 @@ def generate_ps5_ini(
     packed_romfs: bool = True,
     xlate_id: str | None = None,
     storage_root: str = "/data",
+    pad_layout: str = "nintendo",
 ) -> str:
     """Render a hardware-safe PS5 runtime INI string."""
     if res not in VALID_RES:
@@ -62,6 +64,8 @@ def generate_ps5_ini(
         raise ValueError(f"Unsupported --hz {hz!r}; expected one of {VALID_HZ}")
     if frame_gen not in VALID_FRAME_GEN:
         raise ValueError(f"Unsupported --frame-gen {frame_gen!r}; expected one of {VALID_FRAME_GEN}")
+    if pad_layout not in VALID_PAD_LAYOUT:
+        raise ValueError(f"Unsupported --pad-layout {pad_layout!r}; expected one of {VALID_PAD_LAYOUT}")
     norm_storage = normalize_storage_root(storage_root)
     data_root = f"{norm_storage}/{DATA_SLUG}"
 
@@ -151,6 +155,7 @@ def generate_ps5_ini(
     lines += [
         "",
         "[input]",
+        f"pad_layout = {pad_layout}",
         "pad_prompts = playstation",
         "",
         "[files]",
@@ -171,6 +176,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--packed-romfs", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--xlate-id", type=str, default=None)
     parser.add_argument("--storage", choices=SUPPORTED_STORAGE_ROOTS, default="/data")
+    parser.add_argument("--pad-layout", choices=VALID_PAD_LAYOUT, default="nintendo")
     args = parser.parse_args(argv)
     if not args.caps.is_file():
         print(f"ERROR: missing caps JSON: {args.caps}", file=sys.stderr)
@@ -184,6 +190,7 @@ def main(argv: list[str] | None = None) -> int:
         packed_romfs=args.packed_romfs,
         xlate_id=args.xlate_id,
         storage_root=args.storage,
+        pad_layout=args.pad_layout,
     )
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(ini_text, encoding="utf-8", newline="\n")

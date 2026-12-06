@@ -40,6 +40,8 @@ void vk_queue_unlock(void) { plat_rmutex_unlock(&g_ql); }
 // ---- window state shared with the back end
 static VkSurfaceKHR g_surface;
 static volatile int32_t g_dirty;               // the window was resized; swapchain stale
+static volatile int32_t g_closing;             // device/window release in progress
+int gfx_window_closing(void) { return __atomic_load_n(&g_closing, __ATOMIC_ACQUIRE); }
 static volatile int32_t g_focused = 1;
 static volatile int32_t g_focus_msgs;
 static PlatRMutex g_start_lock;       // gfx_window_start / vsync start
@@ -232,6 +234,11 @@ static void window_settings_live(void) {
     if (started && v == seen) return;
     seen = v;
     res_fov_live();
+    static int fg_was_on = -1;
+    const char *fg_live = cfg_value("TOTK_FRAME_GEN");
+    int fg_now_on = fg_live && *fg_live && strcmp(fg_live, "off") ? 1 : 0;
+    if (started && fg_was_on != -1 && fg_now_on != fg_was_on) plat_xchg32(&g_dirty, 1);
+    fg_was_on = fg_now_on;
     const char *e = cfg_value("TOTK_VK_PRESENT");
     if (!started || strncmp(e, present, sizeof present - 1)) {
         snprintf(present, sizeof present, "%s", e);
@@ -324,7 +331,9 @@ static int create_swapchain(void) {
         found = 1;
     }
     if (!found) rt_fatal("gfx: presentation requires an RGBA8/BGRA8 UNORM surface with sRGB nonlinear color space");
-    uint32_t count = caps.minImageCount + 1;
+    const char *fg_cfg = cfg_value("TOTK_FRAME_GEN");
+    const int fg_on = fg_cfg && *fg_cfg && strcmp(fg_cfg, "off");
+    uint32_t count = caps.minImageCount + 1 + (fg_on ? 1u : 0u);
     if (caps.maxImageCount && count > caps.maxImageCount) count = caps.maxImageCount;
     if (count > 8) count = 8;
 
@@ -610,11 +619,10 @@ void gfx_fit_rect(int cw, int ch, int dw, int dh, int out[4]) {
     out[0] = (dw - out[2]) / 2, out[1] = (dh - out[3]) / 2;
 }
 
-static void present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int h, const int crop[4], int defer) {
+static void present_image_locked(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int h, const int crop[4], int defer) {
     int general = layout == VK_IMAGE_LAYOUT_GENERAL;
-    gfx_window_start();
     VkCtx *c = vk_ctx();
-    plat_rmutex_lock(&g_pl);
+    if (!c) return;
     flip_locked();
     if (!g_sc || plat_cas32(&g_dirty, 0, 0)) {
         if (!wsys_minimized() && !create_swapchain() && !g_sc) goto out;
@@ -815,7 +823,21 @@ static void present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w
         if (menu_shot) save_capture(menu_shot);
     }
 out:
+    return;
+}
+
+static void present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int h, const int crop[4], int defer) {
+    gfx_window_start();
+    plat_rmutex_lock(&g_pl);
+    present_image_locked(src, layout, fmt, w, h, crop, defer);
     plat_rmutex_unlock(&g_pl);
+}
+
+void vk_present_lock(void) { plat_rmutex_lock(&g_pl); }
+void vk_present_unlock(void) { plat_rmutex_unlock(&g_pl); }
+
+void vk_present_image_held(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int h, const int crop[4]) {
+    present_image_locked(src, layout, fmt, w, h, crop, 0);
 }
 
 void vk_present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int h, const int crop[4]) {
@@ -842,6 +864,7 @@ void gfx_window_resize(int cw, int chh) {
 
 // Called by vk_shutdown before the device goes away; the window and its thread stay.
 void gfx_window_release_vk(void) {
+    __atomic_store_n(&g_closing, 1, __ATOMIC_RELEASE);
     VkCtx *c = vk_ctx();
     plat_rmutex_lock(&g_pl);
     if (c && g_started) {
@@ -855,6 +878,7 @@ void gfx_window_release_vk(void) {
         g_ts_period = 0;
         memset(g_ts_on, 0, sizeof g_ts_on);
         menu_vk_release();
+        vk_fg_release();
         vk_fsr_release();
         vk_smaa_release();
         vk_color_release();
@@ -884,6 +908,7 @@ void gfx_window_release_vk(void) {
 void gfx_window_start(void) {
     plat_rmutex_lock(&g_start_lock);
     if (!g_started) {
+        __atomic_store_n(&g_closing, 0, __ATOMIC_RELEASE);
         if (!vk_init()) rt_fatal("gfx: no usable Vulkan device (see the vk: lines above)");
         VkCtx *c = vk_ctx();
         static int opened;
