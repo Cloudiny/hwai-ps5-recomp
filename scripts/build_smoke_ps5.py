@@ -132,6 +132,12 @@ def stage_vulkan_headers(include_dir: Path) -> Path:
     return include_dir
 
 
+def format_content_id(title_id: str, port_slug: str) -> str:
+    """Return a 36-character PS5 contentId for sce_sys/param.json."""
+    clean_tag = re.sub(r"[^A-Z0-9]", "", port_slug.upper())[:12].ljust(4, "X")
+    return f"UP9000-{title_id}_00-PS5{clean_tag}0000001".ljust(36, "0")[:36]
+
+
 def port_c_defines() -> list[str]:
     """Return preprocessor -D flags binding C sources to port_config.json."""
     def _c_str(val: str) -> str:
@@ -329,11 +335,10 @@ def build_smoke() -> Path:
     shutil.copy2(kit / "title" / "sce_module" / "libc.prx", sce_mod_out / "libc.prx")
 
     concept_digits = "".join(ch for ch in TITLE_ID if ch.isdigit()) or "99299"
-    clean_tag = re.sub(r"[^A-Z0-9]", "", PORT_SLUG.upper())[:12].ljust(4, "X")
     param = json.loads((kit / "title" / "sce_sys" / "param.json").read_text(encoding="utf-8-sig"))
     param["titleId"] = TITLE_ID
     param["conceptId"] = concept_digits[-5:]
-    param["contentId"] = f"UP9000-{TITLE_ID}_00-PS5{clean_tag}0000001"[:36]
+    param["contentId"] = format_content_id(TITLE_ID, PORT_SLUG)
     param["attribute3"] = 0x140040
     param.setdefault("kernel", {})["flexibleMemorySize"] = FLEXIBLE_MEMORY_BYTES
     param["localizedParameters"] = {

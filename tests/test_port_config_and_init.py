@@ -9,7 +9,7 @@ import subprocess
 from pathlib import Path
 
 from builder import DEFAULT_PORT_CONFIG, PORT_CONFIG, load_port_config
-from scripts import init_new_port
+from scripts import build_smoke_ps5, init_new_port
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -74,3 +74,10 @@ def test_init_new_port_creates_isolated_git_repo(tmp_path: Path) -> None:
         check=True,
     )
     assert git_res.stdout.strip() == "true"
+
+
+def test_format_content_id_always_36_chars() -> None:
+    for slug in ("hwai", "mk8", "a", "bayo3", "verylongportslugname"):
+        cid = build_smoke_ps5.format_content_id("PPSA99202", slug)
+        assert len(cid) == 36
+        assert cid.startswith("UP9000-PPSA99202_00-PS5")

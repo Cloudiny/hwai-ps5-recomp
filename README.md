@@ -198,6 +198,7 @@ Every shared `.tsv` contribution directly improves offline shader coverage and e
 
 ---
 
-## License
+## Licensing & Attribution
 
-GPL-3.0-or-later (matching upstream `Alano6678/hwaoi-recomp`). `tools/ufs2tool/` is BSD-2-Clause.
+- The PlayStation 5 platform layer, Zonai overlay UI, Desktop Builder, and packaging scripts are licensed under **GPL-3.0-or-later** ([LICENSE](LICENSE)) with **GPLv3 Section 7(b) Author Attribution** ([NOTICE](NOTICE)): the brief PS5 startup boot toast (`PS5 PORT // GITHUB.COM/CLOUDINY`), in-game Zonai Menu credit (`github.com/Cloudiny`), and Builder repo attribution are designated as *Appropriate Legal Notices* and must be preserved in redistributed or modified builds.
+- Vendored upstream components from [`Alano6678/hwaoi-recomp`](https://github.com/Alano6678/hwaoi-recomp) remain **GPL-3.0-or-later** and `tools/ufs2tool/` remains **BSD-2-Clause**; see [CREDITS.md](CREDITS.md).
