@@ -93,54 +93,69 @@ def scan_ktgl_romfs(
     index: dict,
     found: dict[bytes, tuple[str, bytes, bytes, str]],
     errors: collections.Counter[str],
+    include_system: bool = True,
 ) -> int:
-    """Scan KTGL `b6e28c40/root.rdb` + `.fdata` `_S2G7000` bundles inside a packed RomFS."""
+    """Scan KTGL `b6e28c40/root.rdb` and `b6e28c40/system.rdb` `_S2G7000` bundles inside a packed RomFS."""
     by_path = {str(r["path"]): (int(r["offset"]), int(r["size"])) for r in index.get("files", [])}
-    rdb_info = by_path.get("b6e28c40/root.rdb")
-    rdx_info = by_path.get("b6e28c40/root.rdx")
-    if not rdb_info or not rdx_info:
-        return 0
-
-    stream.seek(rdb_info[0])
-    rdb = stream.read(rdb_info[1])
-    stream.seek(rdx_info[0])
-    rdx = stream.read(rdx_info[1])
-    idx_to_hash = {
-        struct.unpack_from("<H", rdx, k)[0]: struct.unpack_from("<I", rdx, k + 4)[0]
-        for k in range(0, len(rdx) - 7, 8)
-    }
-
+    rdb_names = ("root", "system") if include_system else ("root",)
     bundles = 0
-    pos = 0x20
-    while pos + 0x38 <= len(rdb):
-        if rdb[pos : pos + 8] != b"IDRK0000":
-            nxt = rdb.find(b"IDRK0000", pos)
-            if nxt < 0:
-                break
-            pos = nxt
-        entry_sz, ext_sz, _uncomp_sz, _hdr_extra = struct.unpack_from("<QQQI", rdb, pos + 8)
-        fid, kid, _flags = struct.unpack_from("<III", rdb, pos + 0x24)
-        if kid == KTGL_S2G_KID and ext_sz == 13:
-            loc_off = pos + entry_sz - ext_sz
-            if rdb[loc_off] == 0x01 and rdb[loc_off + 1] == 0x04:
-                f_off, f_sz, rdx_idx = struct.unpack_from("<IIH", rdb, loc_off + 2)
-                fhash = idx_to_hash.get(rdx_idx)
-                fdata_rel = f"b6e28c40/0x{fhash:08x}.fdata" if fhash is not None else ""
-                fdata_info = by_path.get(fdata_rel)
-                if fdata_info and f_off + f_sz <= fdata_info[1]:
-                    try:
-                        stream.seek(fdata_info[0] + f_off)
-                        raw = stream.read(f_sz)
-                        bundle = _decompress_ktgl_idrk(raw)
-                        for stage, control, code in ktgl_s2g_stages(bundle):
-                            found.setdefault(
-                                hashlib.md5(control + code).digest(),
-                                (stage, control, code, f"{fdata_rel}#0x{fid:08x}"),
-                            )
-                        bundles += 1
-                    except Exception as exc:  # noqa: BLE001
-                        errors[type(exc).__name__] += 1
-        pos += (entry_sz + 3) & ~3
+    for rdb_name in rdb_names:
+        rdb_info = by_path.get(f"b6e28c40/{rdb_name}.rdb")
+        rdx_info = by_path.get(f"b6e28c40/{rdb_name}.rdx")
+        if not rdb_info or not rdx_info:
+            continue
+        stream.seek(rdb_info[0])
+        rdb = stream.read(rdb_info[1])
+        stream.seek(rdx_info[0])
+        rdx = stream.read(rdx_info[1])
+        idx_to_hash = {
+            struct.unpack_from("<H", rdx, k)[0]: struct.unpack_from("<I", rdx, k + 4)[0]
+            for k in range(0, len(rdx) - 7, 8)
+        }
+        rdb_bundles = 0
+        before = len(found)
+        pos = 0x20
+        while pos + 0x38 <= len(rdb):
+            if rdb[pos : pos + 8] != b"IDRK0000":
+                nxt = rdb.find(b"IDRK0000", pos)
+                if nxt < 0:
+                    break
+                pos = nxt
+            entry_sz, ext_sz, _uncomp_sz, _hdr_extra = struct.unpack_from("<QQQI", rdb, pos + 8)
+            fid, kid, _flags = struct.unpack_from("<III", rdb, pos + 0x24)
+            if kid == KTGL_S2G_KID and ext_sz == 13:
+                loc_off = pos + entry_sz - ext_sz
+                if rdb[loc_off] == 0x01 and rdb[loc_off + 1] == 0x04:
+                    f_off, f_sz, rdx_idx = struct.unpack_from("<IIH", rdb, loc_off + 2)
+                    fhash = idx_to_hash.get(rdx_idx)
+                    fdata_rel = f"b6e28c40/0x{fhash:08x}.fdata" if fhash is not None else ""
+                    fdata_info = by_path.get(fdata_rel)
+                    if fdata_info and f_off + f_sz <= fdata_info[1]:
+                        try:
+                            stream.seek(fdata_info[0] + f_off)
+                            raw = stream.read(f_sz)
+                            bundle = _decompress_ktgl_idrk(raw)
+                            for stage, control, code in ktgl_s2g_stages(bundle):
+                                found.setdefault(
+                                    hashlib.md5(control + code).digest(),
+                                    (stage, control, code, f"{fdata_rel}#0x{fid:08x}"),
+                                )
+                            rdb_bundles += 1
+                            bundles += 1
+                            if rdb_name == "system" and rdb_bundles % 500 == 0:
+                                print(
+                                    f"[census] KTGL {rdb_name}.rdb: {rdb_bundles} bundles, "
+                                    f"{len(found)} unique stages so far...",
+                                    flush=True,
+                                )
+                        except Exception as exc:  # noqa: BLE001
+                            errors[type(exc).__name__] += 1
+            pos += (entry_sz + 3) & ~3
+        print(
+            f"[census] KTGL {rdb_name}.rdb: {rdb_bundles} bundles, "
+            f"+{len(found) - before} unique stages (total={len(found)})",
+            flush=True,
+        )
     return bundles
 
 

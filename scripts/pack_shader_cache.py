@@ -19,10 +19,11 @@ NAME_RE = re.compile(r"([0-9a-f]{64})(\.spv|\.res\.json|\.use|\.in)")
 USE_SIZE = 20
 
 
-def loose_files(cache: Path) -> dict[tuple[int, bytes], Path]:
+def loose_files(cache: Path, *, include_in: bool = True) -> dict[tuple[int, bytes], Path]:
     """Return ``{(kind, key_bytes): path}`` for loose shader cache files."""
     found: dict[tuple[int, bytes], Path] = {}
-    for folder, kinds in ((cache, (1, 2, 3)), (cache / "in", (4,))):
+    targets = ((cache, (1, 2, 3)), (cache / "in", (4,))) if include_in else ((cache, (1, 2, 3)),)
+    for folder, kinds in targets:
         if not folder.is_dir():
             continue
         with os.scandir(folder) as it:
@@ -63,12 +64,12 @@ def _valid(kind: int, data: bytes) -> bool:
     return len(data) == USE_SIZE if kind == 3 else len(data) > 0
 
 
-def pack(cache: Path | str, keep: bool = False) -> tuple[int, int, int, int]:
+def pack(cache: Path | str, keep: bool = False, *, include_in: bool = True) -> tuple[int, int, int, int]:
     """Pack loose cache files inside *cache* into `shader-cache.pack`."""
     cache = Path(cache)
     out = cache / PACK
     packed = read_pack(out)
-    loose = loose_files(cache)
+    loose = loose_files(cache, include_in=include_in)
     if not loose:
         return len(packed), 0, 0, out.stat().st_size if out.is_file() else 0
     keys = sorted(set(packed) | set(loose))
@@ -123,11 +124,12 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Fold loose shader cache files into shader-cache.pack.")
     ap.add_argument("cache", type=Path, help="Shader cache directory")
     ap.add_argument("--keep", action="store_true", help="Keep loose files after packing")
+    ap.add_argument("--no-in", action="store_true", help="Exclude in/*.in inputs from the pack (saves ~1.7 GiB on full PS5 packs)")
     args = ap.parse_args(argv)
     if not args.cache.is_dir():
         print(f"ERROR: {args.cache} is not a directory", file=sys.stderr)
         return 1
-    n, new, skipped, size = pack(args.cache, keep=args.keep)
+    n, new, skipped, size = pack(args.cache, keep=args.keep, include_in=not args.no_in)
     print(f"{args.cache / PACK}: {n} entries, {size / 2**20:.1f} MiB ({new} folded, {skipped} skipped)")
     return 0
 

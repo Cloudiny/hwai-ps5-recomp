@@ -211,6 +211,9 @@ def resolve_xlate_binary(xlate_dir: Path | None = None) -> Path:
     return primary
 
 
+PS5_SHADER_PREP_VERSION = 6
+
+
 def _write_id_and_manifest_files(
     target_dir: Path,
     caps: dict[str, Any],
@@ -229,7 +232,7 @@ def _write_id_and_manifest_files(
         "base_xlate_id": base_id,
         "effective_ps5_xlate_id": effective_id,
         "xlate_id_file": str(id_path),
-        "ps5_shader_prep_version": 4,
+        "ps5_shader_prep_version": PS5_SHADER_PREP_VERSION,
     }
     if extra_fields:
         manifest.update(extra_fields)
@@ -254,7 +257,9 @@ def pack_ps5_shader_cache(
     base_id = base_xlate_id.strip().lower() if base_xlate_id else base_xlate_identity(defined_float_minmax=defined_float_minmax)
     effective_id = compute_ps5_xlate_id(resolved_caps, base_xlate_id=base_id, defined_float_minmax=defined_float_minmax)
 
-    packed_count, folded_new, skipped_count, pack_size = pack_shader_cache.pack(resolved_cache, keep=keep)
+    packed_count, folded_new, skipped_count, pack_size = pack_shader_cache.pack(
+        resolved_cache, keep=keep, include_in=False
+    )
     src_pack = resolved_cache / pack_shader_cache.PACK
     target_dir = out_dir.resolve() if out_dir is not None else resolved_cache
     target_dir.mkdir(parents=True, exist_ok=True)
@@ -481,7 +486,7 @@ def prepare_offline_ps5_shader_cache(
             manifest_ver = 0
     if (
         not force
-        and manifest_ver >= 4
+        and manifest_ver >= PS5_SHADER_PREP_VERSION
         and pack_path.is_file()
         and pack_path.stat().st_size > (1 << 20)
         and out_id_path.is_file()
@@ -502,7 +507,7 @@ def prepare_offline_ps5_shader_cache(
     seed_work = target_dir.parent / "shaders-nvn2"
     seed_work.mkdir(parents=True, exist_ok=True)
     seed_bin = seed_work / "seed-nvn2.bin"
-    if force or not seed_bin.is_file() or seed_bin.stat().st_size < 16:
+    if force or manifest_ver < PS5_SHADER_PREP_VERSION or not seed_bin.is_file() or seed_bin.stat().st_size < 16:
         _log(f"[shaders] Scanning NVN1/NVN2 shaders internally from {resolved_romfs} -> {seed_bin}...")
         shader_census.scan_romfs_to_seed(resolved_romfs, seed_work)
         _augment_seed_nvn2_with_exefs(seed_bin=seed_bin, romfs_dir=resolved_romfs, exefs_dir=exefs_dir, log_cb=_log)
@@ -510,8 +515,8 @@ def prepare_offline_ps5_shader_cache(
     prep_bin = _ensure_ps5_shader_prep(resolved_xlate_dir, _log)
     if prep_bin is not None and prep_bin.is_file() and os.access(prep_bin, os.X_OK):
         cpu = os.cpu_count() or 8
-        t_count = min(16, max(4, cpu))
         p_count = min(8, max(2, cpu // 2))
+        t_count = p_count
         prep_env = os.environ.copy()
         prep_env.update(ps5_host_caps_env(resolved_caps))
         prep_env[f"{SHADER_ENV_PREFIX}_XLATE"] = str(xlate_exe)
