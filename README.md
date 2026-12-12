@@ -39,7 +39,7 @@ Native PlayStation 5 (Fat / Slim, Mesa RADV NAVI21 Vulkan 1.4, `VK_KHR_display`)
   - **Arch / CachyOS / SteamOS:** `sudo pacman -S --needed git python python-pyqt6 python-pillow clang lld ninja dotnet-sdk zstd`
   - **Ubuntu / Debian / Mint:** `sudo apt install -y git python3 python3-pyqt6 python3-pil clang lld ninja-build dotnet-sdk-10.0 zstd libzstd-dev`
   - **Fedora:** `sudo dnf install -y git python3 python3-pyqt6 python3-pillow clang lld ninja-build dotnet-sdk-10.0 zstd`
-- **Windows 10/11 x64 (Portable Desktop Builder):** Extract `PS5HwaiBuilder-v0.3.0-windows-x64.zip` (or the self-contained offline WSL2 ZIP) and launch `PS5HwaiBuilder.exe`. Builds run inside an isolated private WSL2 distribution (`PS5HwaiBuilder-v2`) without touching any personal WSL2 distros. See [docs/windows-offline-release.md](docs/windows-offline-release.md) for packaging instructions.
+- **Windows 10/11 x64 (Portable Desktop Builder):** Extract `PS5HwaiBuilder-v0.3.1-windows-x64.zip` (or the self-contained offline WSL2 ZIP) and launch `PS5HwaiBuilder.exe`. Builds run inside an isolated private WSL2 distribution (`PS5HwaiBuilder-v2`) without touching any personal WSL2 distros. See [docs/windows-offline-release.md](docs/windows-offline-release.md) for packaging instructions.
 - **Your legal decrypted Switch 2 dump** of *Hyrule Warriors: Age of Imprisonment* (**Update `196608`**, ~43 GiB folder containing `exefs/` with `main`, `main.npdm`, `rtld`, `sdk`, `subsdk0` and `romfs/`). Encrypted `.xci` / `.nsp` files and `prod.keys` are **not** accepted.
 - **Cover + Logo images** (any local PNG/JPG) for the PS5 Home Screen icon (`512×512`) and 4K `BC7` background.
 - **Jailbroken PS5** with **ShadowMountPlus** (`.ffpkg` or loose folder mount) and **ftpsrv** on port `2121`.
@@ -97,16 +97,16 @@ python3 scripts/setup_ps5_sdk.py
 
 # 3a. Build the Linux Builder AppImage
 python3 scripts/make_appimage.py
-./out/PS5HwaiBuilder-v0.3.0-linux-x64.AppImage
+./out/PS5HwaiBuilder-v0.3.1-linux-x64.AppImage
 
 # 3b. Or cross-package the portable Windows x64 Desktop Builder ZIP (Linux or Windows)
 python3 scripts/make_windows_builder.py
-# -> out/PS5HwaiBuilder-v0.3.0-windows-x64.zip (+ .sha256)
+# -> out/PS5HwaiBuilder-v0.3.1-windows-x64.zip (+ .sha256)
 ```
 
-*(You can also download pre-built `PS5HwaiBuilder-v0.3.0-linux-x64.AppImage` and `PS5HwaiBuilder-v0.3.0-windows-x64.zip` archives directly from [GitHub Releases](https://github.com/Cloudiny/hwai-ps5-recomp/releases), or run the GUI directly from source with `python3 -m builder.gui`.)*
+*(You can also download pre-built `PS5HwaiBuilder-v0.3.1-linux-x64.AppImage` and `PS5HwaiBuilder-v0.3.1-windows-x64.zip` archives directly from [GitHub Releases](https://github.com/Cloudiny/hwai-ps5-recomp/releases), or run the GUI directly from source with `python3 -m builder.gui`.)*
 
-### Windows 10/11 Setup & Usage (`PS5HwaiBuilder-v0.3.0-windows-x64.zip`)
+### Windows 10/11 Setup & Usage (`PS5HwaiBuilder-v0.3.1-windows-x64.zip`)
 
 The Windows release archive is a **self-contained offline bundle** — it includes the Windows GUI (`PS5HwaiBuilder.exe`), Python 3.14 + PyQt6, `UFS2Tool.dll`, a private Ubuntu 24.04 WSL2 Linux environment (`wsl-rootfs.tar`), and the open-source PS5 Homebrew SDK (`ps5-kit-v1.tar.zst`).
 
@@ -120,7 +120,7 @@ The Windows release archive is a **self-contained offline bundle** — it includ
 2. Make sure hardware virtualization (Intel VT-x / AMD-V) is enabled in BIOS/UEFI and you have **>= 110 GB** of free disk space on your local drive.
 
 #### Step-by-Step Usage
-1. Download **`PS5HwaiBuilder-v0.3.0-windows-x64.zip`** (and verify its `.sha256` sidecar with `certutil -hashfile PS5HwaiBuilder-v0.3.0-windows-x64.zip SHA256`).
+1. Download **`PS5HwaiBuilder-v0.3.1-windows-x64.zip`** (and verify its `.sha256` sidecar with `certutil -hashfile PS5HwaiBuilder-v0.3.1-windows-x64.zip SHA256`).
 2. **Extract the entire ZIP archive** to a short local folder without special characters (e.g., `C:\PS5HwaiBuilder\`). Do **not** launch the `.exe` from inside the ZIP preview.
 3. Double-click **`PS5HwaiBuilder.exe`**, connect to your PS5 (`ftpsrv` port `2121`) or click **Continue Offline**, select your decrypted game folder + Cover/Logo, and click **Build PS5** / **Build + Deploy to PS5**.
    - On first build or **Verify Kit**, `PS5HwaiBuilder` automatically imports its private isolated WSL2 distribution (`PS5HwaiBuilder-v2` under `%LOCALAPPDATA%\PS5HwaiBuilder\wsl`) and unpacks the bundled `ps5-kit-v1` SDK. **It never touches or modifies any personal Ubuntu, Docker, or Podman WSL distributions.**
