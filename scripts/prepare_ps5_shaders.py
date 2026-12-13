@@ -397,14 +397,21 @@ def _ensure_ps5_shader_prep(xlate_dir: Path, log_cb: Callable[[str], None]) -> P
         ("sha256.o", rt_dir / "sha256.c"),
         ("linux.o", rt_dir / "platform" / "linux.c"),
     ]
+    ps5_inc = PROJECT_ROOT / "ps5" / "include"
+    common_inc = [f"-I{rt_dir}", f"-I{rt_dir / 'platform'}"]
+    if ps5_inc.is_dir():
+        common_inc.append(f"-I{ps5_inc}")
     objs: list[Path] = []
     for obj_name, src_path in c_units:
         obj_path = xlate_dir / obj_name
         if not obj_path.is_file() or obj_path.stat().st_mtime < src_path.stat().st_mtime:
-            res = subprocess.run(
-                [clang, "-O2", f"-I{rt_dir}", f"-I{rt_dir / 'platform'}", "-c", str(src_path), "-o", str(obj_path)],
-                check=False,
-            )
+            cmd = [clang, "-O2", *common_inc, "-c", str(src_path), "-o", str(obj_path)]
+            res = subprocess.run(cmd, check=False)
+            if res.returncode != 0 and src_path.name == "sha256.c":
+                gcc = shutil.which("gcc")
+                if gcc:
+                    log_cb("[shaders] note: host clang rejected sha256.c cpu feature; retrying with gcc...")
+                    res = subprocess.run([gcc, "-O2", *common_inc, "-c", str(src_path), "-o", str(obj_path)], check=False)
             if res.returncode != 0:
                 log_cb(f"[shaders] warning: failed compiling {src_path.name} (rc={res.returncode})")
                 return None
