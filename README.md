@@ -8,6 +8,15 @@ Native PlayStation 5 (Fat / Slim, Mesa RADV NAVI21 Vulkan 1.4, `VK_KHR_display`)
 
 ---
 
+## Quick Start — Desktop Builder (Windows 10/11 & Linux)
+
+- **Windows 10 / 11:** Download and launch **[`PS5RecompHub` (`Cloudiny/ps5-recomp-windows`)](https://github.com/Cloudiny/ps5-recomp-windows/releases)** (one universal offline WSL2 + `ps5-kit-v1` hub for all Cloudiny PS5 ports), select **`PPSA99202` — Hyrule Warriors: Age of Imprisonment**, and click **Launch →**.
+- **Linux (`x86_64`):** Download **`PS5HwaiBuilder-v0.3.1-linux-x64.AppImage`** from [Releases](https://github.com/Cloudiny/hwai-ps5-recomp/releases) (or launch it through [`PS5RecompHub`](https://github.com/Cloudiny/ps5-recomp-windows/releases)).
+
+> **ES:** En **Windows 10/11**, usa el hub universal **[`PS5RecompHub`](https://github.com/Cloudiny/ps5-recomp-windows/releases)**, elige **`PPSA99202`** y haz clic en **Launch →** (descarga y verifica por SHA-256 el `.AppImage` de este repositorio automáticamente). En **Linux**, ejecuta directamente el `.AppImage` de [Releases](https://github.com/Cloudiny/hwai-ps5-recomp/releases) o ábrelo desde el mismo hub.
+
+---
+
 ## Verified Hardware Status (Real PS5 Fat/Slim · RADV NAVI21)
 
 - **Performance (`1920x1080`, `upscaler = fsr1`):** Runs at **60 FPS** in menus, 1080p VP9 cinematics, and 3D gameplay (with 16 KiB hardware write-watch & zero-copy UMA). In heavy Musou battles with large enemy hordes, framerate can dip to **~35–50 FPS** and recovers cleanly back to **60 FPS**.
@@ -39,7 +48,7 @@ Native PlayStation 5 (Fat / Slim, Mesa RADV NAVI21 Vulkan 1.4, `VK_KHR_display`)
   - **Arch / CachyOS / SteamOS:** `sudo pacman -S --needed git python python-pyqt6 python-pillow clang lld ninja dotnet-sdk zstd`
   - **Ubuntu / Debian / Mint:** `sudo apt install -y git python3 python3-pyqt6 python3-pil clang lld ninja-build dotnet-sdk-10.0 zstd libzstd-dev`
   - **Fedora:** `sudo dnf install -y git python3 python3-pyqt6 python3-pillow clang lld ninja-build dotnet-sdk-10.0 zstd`
-- **Windows 10/11 x64 (Portable Desktop Builder):** Extract `PS5HwaiBuilder-v0.3.1-windows-x64.zip` (or the self-contained offline WSL2 ZIP) and launch `PS5HwaiBuilder.exe`. Builds run inside an isolated private WSL2 distribution (`PS5HwaiBuilder-v2`) without touching any personal WSL2 distros. See [docs/windows-offline-release.md](docs/windows-offline-release.md) for packaging instructions.
+- **Windows 10/11 x64:** Use **[`PS5RecompHub` (`Cloudiny/ps5-recomp-windows`)](https://github.com/Cloudiny/ps5-recomp-windows/releases)** (universal offline WSL2 runner with `PS5RecompHub-v2` + `ps5-kit-v1` — never touches personal WSL2 distros). It automatically downloads & SHA-256-verifies this port's `.AppImage`.
 - **Your legal decrypted Switch 2 dump** of *Hyrule Warriors: Age of Imprisonment* (**Update `196608`**, ~43 GiB folder containing `exefs/` with `main`, `main.npdm`, `rtld`, `sdk`, `subsdk0` and `romfs/`). Encrypted `.xci` / `.nsp` files and `prod.keys` are **not** accepted.
 - **Cover + Logo images** (any local PNG/JPG) for the PS5 Home Screen icon (`512×512`) and 4K `BC7` background.
 - **Jailbroken PS5** with **ShadowMountPlus** (`.ffpkg` or loose folder mount) and **ftpsrv** on port `2121`.
@@ -79,13 +88,13 @@ Because the decrypted RomFS is ~43 GiB, make sure you have enough free space on 
 | Item | Size | Notes |
 |---|---|---|
 | **Decrypted game dump** (`base/` + `updates/196608/`) | ~43 – 86 GiB | ~43 GiB if base + update are merged; ~86 GiB if kept in separate `base/` + `updates/196608/` folders |
-| **Build output folder** (`PS5-Build/`) | **~46 GiB** | Merged `romfs.bin` (~42.9 GiB) + lifted C/objects `.work/` (~2.2 GiB) + offline `shader-cache.pack` (~391 MiB) + `eboot.bin` / `mods/` (~250 MiB) |
+| **Build output folder** (`PS5-Build/`) | **~56 GiB** | Merged `romfs.bin` (~42.9 GiB) + lifted C/objects `.work/` (~2.2 GiB) + full offline `shader-cache.pack` (~10.5 GiB) + `eboot.bin` / `mods/` (~250 MiB) |
 | **All-in-One `.ffpkg` image** (`PPSA99202.ffpkg`) | **~45 GiB** *(optional)* | Required **on top of** `PS5-Build/` if you enable `.ffpkg` packing (~95–100 GiB total free space recommended on the same filesystem; once deployed/backed up, `PS5-Build/` can be safely deleted) |
 | **PS5 target storage** (`/mnt/ext1` or `/data`) | **~45 GiB** | Plus ~1 GiB in `/data/hwai-ps5/` for Mesa/pipeline caches and per-user saves |
 
 > **Tip:** Keep the output folder and the `.ffpkg` on the same Linux/NTFS filesystem so staging uses hardlinks (~0 extra bytes). If you only use direct FTP deployment (without `.ffpkg`), ~50 GiB of free space on your PC is sufficient.
 
-### 3. Build the Linux AppImage or Windows x64 Builder (From Scratch)
+### 3. Build the Linux AppImage (From Scratch)
 
 ```bash
 # 1. Clone the repository (100% self-contained except the PS5 SDK)
@@ -95,41 +104,24 @@ cd hwai-ps5-recomp
 # 2. Download and verify the open-source PS5 SDK (only external toolchain download)
 python3 scripts/setup_ps5_sdk.py
 
-# 3a. Build the Linux Builder AppImage
+# 3. Build the Linux Builder AppImage
 python3 scripts/make_appimage.py
 ./out/PS5HwaiBuilder-v0.3.1-linux-x64.AppImage
-
-# 3b. Or cross-package the portable Windows x64 Desktop Builder ZIP (Linux or Windows)
-python3 scripts/make_windows_builder.py
-# -> out/PS5HwaiBuilder-v0.3.1-windows-x64.zip (+ .sha256)
 ```
 
-*(You can also download pre-built `PS5HwaiBuilder-v0.3.1-linux-x64.AppImage` and `PS5HwaiBuilder-v0.3.1-windows-x64.zip` archives directly from [GitHub Releases](https://github.com/Cloudiny/hwai-ps5-recomp/releases), or run the GUI directly from source with `python3 -m builder.gui`.)*
+*(You can also download pre-built `PS5HwaiBuilder-v0.3.1-linux-x64.AppImage` directly from [GitHub Releases](https://github.com/Cloudiny/hwai-ps5-recomp/releases), run the GUI from source with `python3 -m builder.gui`, or launch it on Windows 10/11 via [`PS5RecompHub`](https://github.com/Cloudiny/ps5-recomp-windows/releases).)*
 
-### Windows 10/11 Setup & Usage (`PS5HwaiBuilder-v0.3.1-windows-x64.zip`)
+### Windows 10/11 Setup & Usage (via Universal `PS5RecompHub`)
 
-The Windows release archive is a **self-contained offline bundle** — it includes the Windows GUI (`PS5HwaiBuilder.exe`), Python 3.14 + PyQt6, `UFS2Tool.dll`, a private Ubuntu 24.04 WSL2 Linux environment (`wsl-rootfs.tar`), and the open-source PS5 Homebrew SDK (`ps5-kit-v1.tar.zst`).
-
-#### Prerequisites (Windows 10 2004+ or Windows 11 64-bit)
 1. Enable **WSL2** (one-time setup — no Ubuntu Store app is required):
    - Open **PowerShell as Administrator** and run:
      ```powershell
      wsl --install --no-distribution
      ```
-   - Reboot Windows if prompted, then verify `wsl --status` shows Default Version `2`.
-2. Make sure hardware virtualization (Intel VT-x / AMD-V) is enabled in BIOS/UEFI and you have **>= 110 GB** of free disk space on your local drive.
-
-#### Step-by-Step Usage
-1. Download **`PS5HwaiBuilder-v0.3.1-windows-x64.zip`** (and verify its `.sha256` sidecar with `certutil -hashfile PS5HwaiBuilder-v0.3.1-windows-x64.zip SHA256`).
-2. **Extract the entire ZIP archive** to a short local folder without special characters (e.g., `C:\PS5HwaiBuilder\`). Do **not** launch the `.exe` from inside the ZIP preview.
-3. Double-click **`PS5HwaiBuilder.exe`**, connect to your PS5 (`ftpsrv` port `2121`) or click **Continue Offline**, select your decrypted game folder + Cover/Logo, and click **Build PS5** / **Build + Deploy to PS5**.
-   - On first build or **Verify Kit**, `PS5HwaiBuilder` automatically imports its private isolated WSL2 distribution (`PS5HwaiBuilder-v2` under `%LOCALAPPDATA%\PS5HwaiBuilder\wsl`) and unpacks the bundled `ps5-kit-v1` SDK. **It never touches or modifies any personal Ubuntu, Docker, or Podman WSL distributions.**
-   - Compilation, shader pre-translation, 4K BC7 artwork, and `.ffpkg` packing run inside the private WSL2 worker, while FTP deployment runs natively on Windows.
-
-#### Windows Troubleshooting
-- **`The offline WSL filesystem is missing. Extract the complete release ZIP.`**: Ensure you downloaded the complete offline release ZIP (containing `project/wsl-rootfs.tar` and `project/ps5-kit-v1.tar.zst`) and extracted all folders together into one directory.
-- **WSL2 fails to start (`0x80370102` / virtualization error)**: Enable Intel VT-x / AMD-V in BIOS and run `wsl --update` in an Administrator PowerShell.
-- **Packaging from source**: See [`docs/windows-offline-release.md`](docs/windows-offline-release.md).
+   - Reboot Windows if prompted, then verify `wsl --status` shows Default Version `2` (and ensure hardware virtualization VT-x / AMD-V is enabled in BIOS/UEFI).
+2. Download and extract **[`PS5RecompHub` (`Cloudiny/ps5-recomp-windows`)](https://github.com/Cloudiny/ps5-recomp-windows/releases)** to a short local folder (e.g., `C:\PS5RecompHub\`).
+3. Launch **`PS5RecompHub.exe`**, select **`PPSA99202` — Hyrule Warriors: Age of Imprisonment**, and click **Launch →**.
+   - `PS5RecompHub` automatically downloads and SHA-256-verifies this repository's `.AppImage`, runs compilation, shader pre-translation, 4K BC7 artwork, and `.ffpkg` packing inside its shared private `PS5RecompHub-v2` WSL2 distro (never touching personal WSL distros), and runs FTP deployment natively on Windows.
 
 ### 4. Build & Deploy from `PS5HwaiBuilder`
 
@@ -137,7 +129,7 @@ The Windows release archive is a **self-contained offline bundle** — it includ
 2. **Tab 1 — Build & Shaders:**
    - Select your **decrypted** `196608` game folder (`exefs/` + `romfs/`).
    - Keep **`1920x1080` @ `60 Hz`** (recommended for PS5 Fat/Slim).
-   - Keep **Offline Shader Pack (`shader-cache.pack`)** enabled — during Build, the Builder automatically compiles `totk_xlate` + `ps5_shader_prep`, scans all 363 KTGL `_S2G7000` RomFS shader bundles + `161` embedded `exefs/main` shaders (`1,698` NVN2 stages), applies `docs/hwai_shader_variants.tsv`, and pre-translates them offline for PS5 RADV.
+   - Keep **Offline Shader Pack (`shader-cache.pack`)** enabled — during Build, the Builder automatically compiles `totk_xlate` + `ps5_shader_prep`, scans all 6,086 KTGL `_S2G7000` RomFS shader bundles (`root.rdb` + `system.rdb`) + `161` embedded `exefs/main` shaders (`101,386` NVN2 stages), applies `docs/hwai_shader_variants.tsv`, and pre-translates them offline for PS5 RADV.
    - Check **All-in-One UFS2 `.ffpkg` (ShadowMountPlus)** (recommended) or leave unchecked for direct loose-folder FTP deployment.
 3. **Tab 2 — PS5 Layout & Art (Mandatory):**
    - Pick your **Cover** and **Logo** images (both are required before Build starts; automatically sized to `512×512` `icon0.png` and `4K BC7` `pic0.dds` / `pic1.dds`).
