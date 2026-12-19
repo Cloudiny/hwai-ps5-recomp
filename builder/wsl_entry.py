@@ -220,6 +220,7 @@ def dispatch(action: str, options: dict[str, Any]) -> Any:
         )
         return convert("-w", pkg_path)
 
+    eboot_only = bool(options.get("eboot_only", False))
     _emit_progress(15, f"[2/7] Running {APP_NAME} PS5 build pipeline...")
     eboot = cli.run_build_pipeline(
         game_dir=resolved_game,
@@ -236,10 +237,11 @@ def dispatch(action: str, options: dict[str, Any]) -> Any:
         jobs=options.get("jobs"),
         artwork_options=_artwork_options_from_dict(options),
         keys_path=options.get("keys_path"),
+        eboot_only=eboot_only,
         log_cb=_log_build,
     )
 
-    if options.get("pack_ffpkg"):
+    if options.get("pack_ffpkg") and not eboot_only:
         _emit_progress(88, f"[7/7] Packing All-in-One UFS2 {TITLE_ID}.ffpkg for ShadowMountPlus...")
         romfs_idx = next(
             (

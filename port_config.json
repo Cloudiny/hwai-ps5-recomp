@@ -13,5 +13,13 @@
   "c_prefix": "hwai",
   "scenario": "monolithic_platform",
   "code_base": "0x40000000",
-  "flexible_memory_bytes": 1073741824
+  "flexible_memory_bytes": 1073741824,
+  "has_gui": false,
+  "headless": true,
+  "supports_framegen": true,
+  "supports_fps_hud": true,
+  "supports_hud_position": false,
+  "default_hud_pos": "top_left",
+  "supports_mods": false,
+  "gamebanana_game_id": 0
 }

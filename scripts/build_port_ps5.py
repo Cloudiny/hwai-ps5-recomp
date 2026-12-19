@@ -138,8 +138,8 @@ def available_ram_bytes() -> int:
 
 def default_jobs() -> int:
     nproc = os.cpu_count() or 4
-    free_gb = available_ram_bytes() // (1024**3)
-    return min(nproc, max(2, free_gb // 3))
+    avail_mib = available_ram_bytes() // (1024 * 1024)
+    return min(nproc, max(2, max(1, (avail_mib - 1024) // 768)))
 
 
 def write_if_changed(path: Path, text: str) -> bool:
@@ -756,7 +756,7 @@ def build_ninja_for_chunks(
 
     objs: list[Path] = []
     for mod, files in mods.items():
-        for src in files:
+        for src in sorted(files, key=lambda p: -p.stat().st_size):
             obj = out_dir / "obj" / mod / f"{src.stem}.o"
             lines.append(f"build {ninja_path(obj)}: cc_gen {ninja_path(src)}")
             lines.append("  pool = gen")
@@ -1167,6 +1167,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--pack-romfs", action=argparse.BooleanOptionalAction, default=None, help="Pack merged RomFS + ExeFS.")
     parser.add_argument("--include-dlc", action="store_true", help="Pack optional DLC into aoc-0/romfs.bin.")
     parser.add_argument("--storage", choices=SUPPORTED_STORAGE_ROOTS, default="/data", help="PS5 storage root.")
+    parser.add_argument("--eboot-only", action="store_true", help="Fast Update: emit only eboot.bin and skip RomFS scan/packing.")
     return parser.parse_args(argv)
 
 
@@ -1181,8 +1182,8 @@ def main(argv: list[str] | None = None) -> int:
         out_dir=args.out_dir,
         jobs=args.jobs,
         force_lift=args.force_lift,
-        skip_romfs_index=args.skip_romfs_index,
-        pack_romfs=args.pack_romfs,
+        skip_romfs_index=(args.skip_romfs_index or args.eboot_only),
+        pack_romfs=(False if args.eboot_only else args.pack_romfs),
         include_dlc=args.include_dlc,
         storage_root=args.storage,
     )

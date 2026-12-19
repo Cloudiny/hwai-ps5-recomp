@@ -454,6 +454,7 @@ def run_build_pipeline(
     jobs: int | None = None,
     artwork_options: ArtworkOptions | None = None,
     keys_path: Path | None = None,
+    eboot_only: bool = False,
     log_cb=None,
 ) -> Path:
     """Build full PS5 FSELF, offline shader cache, INI config, 4K BC7 artwork, and PS prompts."""
@@ -510,7 +511,7 @@ def run_build_pipeline(
         str(effective_game_dir),
         "--mode",
         "vulkan",
-        "--pack-romfs",
+        "--eboot-only" if eboot_only else "--pack-romfs",
         "--storage",
         norm_storage,
         "--out-dir",
@@ -523,7 +524,7 @@ def run_build_pipeline(
     xlate_id_hex: str | None = None
     packed_romfs_dir = title_dir / "game" / "romfs"
     staged_exefs_dir = title_dir / "game" / "exefs"
-    if include_shaders and (packed_romfs_dir / "romfs.bin").is_file() and (packed_romfs_dir / "index.json").is_file():
+    if (not eboot_only) and include_shaders and (packed_romfs_dir / "romfs.bin").is_file() and (packed_romfs_dir / "index.json").is_file():
         xlate_dir = XLATE_BIN.parent if XLATE_BIN.is_file() else (sub_cwd / "build" / "xlate")
         _log(f"Preparing offline PS5 shader cache in {resolved_shaders_dir}...")
         shader_cmd = [
@@ -578,7 +579,7 @@ def run_build_pipeline(
     generate_ps5_home_dds(title_dir / "sce_sys", options=artwork_options)
 
     prompts_script = PROJECT_ROOT / "scripts" / "ktgl_ps_prompts.py"
-    if include_prompts and prompts_script.is_file():
+    if (not eboot_only) and include_prompts and prompts_script.is_file():
         ps_layout = "nintendo" if prompts_layout == "nintendo" else "ps5"
         romfs_sources: list[Path] = []
         updates_dir = effective_game_dir / "updates"
@@ -622,6 +623,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--include-shaders", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--include-game", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--include-prompts", action=argparse.BooleanOptionalAction, default=True)
+    parser.add_argument("--eboot-only", action="store_true", help="Fast Update: emit only eboot.bin, sce_sys/, and hwaoi.ini.")
     parser.add_argument("--prompts-layout", choices=("nintendo", "western"), default="nintendo")
     parser.add_argument("--game-dir", type=Path, default=None, help="Game dump folder or container/archive file.")
     parser.add_argument("--game-file", type=Path, default=None, help="Alias for --game-dir when passing a file.")
@@ -715,6 +717,7 @@ def main(argv: list[str] | None = None) -> int:
             jobs=args.jobs,
             artwork_options=artwork_opts,
             keys_path=args.keys,
+            eboot_only=args.eboot_only,
             log_cb=print,
         )
         print(f"{t['build_done']} {eboot}")
