@@ -45,9 +45,9 @@ Native PlayStation 5 (Fat / Slim, Mesa RADV NAVI21 Vulkan 1.4, `VK_KHR_display`)
 ### 1. Prerequisites (Linux x86-64 or Windows 10/11 x64 with WSL2)
 
 - **Linux x86-64 host packages:**
-  - **Arch / CachyOS / SteamOS:** `sudo pacman -S --needed git python python-pyqt6 python-pillow clang lld ninja dotnet-sdk zstd`
-  - **Ubuntu / Debian / Mint:** `sudo apt install -y git python3 python3-pyqt6 python3-pil clang lld ninja-build dotnet-sdk-10.0 zstd libzstd-dev`
-  - **Fedora:** `sudo dnf install -y git python3 python3-pyqt6 python3-pillow clang lld ninja-build dotnet-sdk-10.0 zstd`
+  - **Arch / CachyOS / SteamOS:** `sudo pacman -S --needed git python python-pillow python-numpy python-lz4 python-zstandard clang lld ninja dotnet-sdk zstd`
+  - **Ubuntu / Debian / Mint:** `sudo apt install -y git python3 python3-pil python3-numpy python3-lz4 python3-zstandard clang lld ninja-build dotnet-sdk-10.0 zstd libzstd-dev`
+  - **Fedora:** `sudo dnf install -y git python3 python3-pillow python3-numpy python3-lz4 python3-zstandard clang lld ninja-build dotnet-sdk-10.0 zstd`
 - **Windows 10/11 x64:** Use **[`PS5RecompHub` (`Cloudiny/ps5-recomp-windows`)](https://github.com/Cloudiny/ps5-recomp-windows/releases)** (universal offline WSL2 runner with `PS5RecompHub-v2` + `ps5-kit-v1` — never touches personal WSL2 distros). It automatically downloads & SHA-256-verifies this port's `.AppImage`.
 - **Your legal decrypted Switch 2 dump** of *Hyrule Warriors: Age of Imprisonment* (**Update `196608`**, ~43 GiB folder containing `exefs/` with `main`, `main.npdm`, `rtld`, `sdk`, `subsdk0` and `romfs/`). Encrypted `.xci` / `.nsp` files and `prod.keys` are **not** accepted.
 - **Cover + Logo images** (any local PNG/JPG) for the PS5 Home Screen icon (`512×512`) and 4K `BC7` background.
@@ -75,11 +75,10 @@ This port compiles exclusively with the open-source PS5 Homebrew SDK (`ps5-kit-v
    │   └── sdk/target/lib/libps5platform.a
    └── tools/bin/{clang, ld.lld, llvm-nm, ps5-native-tool}
    ```
-3. Configure `ps5-kit` using **any** of these 3 methods (the Builder also auto-detects `~/ps5-kit` and bundled Windows offline SDKs automatically):
-   - **Desktop Builder GUI:** Click **Browse...** next to **PS5 Homebrew SDK (`ps5-kit`)** on Page 1 (status badge switches to `[Ready]` or `[Bundled]`).
+3. Configure `ps5-kit` using **either** of these methods (or let **[`PS5RecompHub`](https://github.com/Cloudiny/ps5-recomp-windows/releases)** manage it automatically):
    - **Environment variable:** `export HWAOI_PS5_SDK_SRC=~/ps5-kit`
    - **Git checkout helper:** `python3 scripts/setup_ps5_sdk.py --sdk-src ~/ps5-kit`
-4. Click **Verify Kit** on first run — it should report the PS5 SDK, `clang`/`ld.lld`/`ps5-native-tool`, `ninja`, `dotnet`, and vendored `third_party/upstream/` all ready.
+4. Verify the environment via `python3 -m builder.cli --check` (or directly inside `PS5RecompHub`).
 
 #### Disk Space Requirements
 
@@ -104,12 +103,13 @@ cd hwai-ps5-recomp
 # 2. Download and verify the open-source PS5 SDK (only external toolchain download)
 python3 scripts/setup_ps5_sdk.py
 
-# 3. Build the Linux Builder AppImage
+# 3. Build the Headless Linux AppImage (used by PS5RecompHub)
 python3 scripts/make_appimage.py
-./out/PS5HwaiBuilder-v0.3.4-linux-x64.AppImage
+# Or run the headless CLI directly from source:
+python3 -m builder.cli --help
 ```
 
-*(You can also download pre-built `PS5HwaiBuilder-v0.3.4-linux-x64.AppImage` directly from [GitHub Releases](https://github.com/Cloudiny/hwai-ps5-recomp/releases), run the GUI from source with `python3 -m builder.gui`, or launch it on Windows 10/11 via [`PS5RecompHub`](https://github.com/Cloudiny/ps5-recomp-windows/releases).)*
+*(This port is headless (`has_gui: false`) and uses **[`PS5RecompHub`](https://github.com/Cloudiny/ps5-recomp-windows/releases)** for the UI on both Windows 10/11 and Linux — `PS5RecompHub` automatically downloads and runs `PS5HwaiBuilder-v0.3.4-linux-x64.AppImage` from [GitHub Releases](https://github.com/Cloudiny/hwai-ps5-recomp/releases).)*
 
 ### Windows 10/11 Setup & Usage (via Universal `PS5RecompHub`)
 
