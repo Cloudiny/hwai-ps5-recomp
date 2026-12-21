@@ -257,7 +257,7 @@ def swizzle_nx2(linear: bytes | bytearray, bw: int, bh: int, bpp: int = 16, th: 
 
 
 # ---------------------------------------------------------------------------
-# BC3 (DXT5) decode (via Pillow DX10 DDS) and pure-Python block encoder
+# BC3 (DXT5) decode (via legacy DXT5 DDS for Pillow 10.2+ compatibility) and pure-Python block encoder
 # ---------------------------------------------------------------------------
 def decode_bc3_linear(raw: bytes | bytearray, w: int, h: int) -> Image.Image:
     hdr = b"DDS " + struct.pack("<I", 124)
@@ -265,9 +265,8 @@ def decode_bc3_linear(raw: bytes | bytearray, w: int, h: int) -> Image.Image:
     pitch = (w // 4) * (h // 4) * 16
     hdr += struct.pack("<IIIIIII", flags, h, w, pitch, 0, 1, 0)
     hdr += b"\x00" * 40
-    hdr += struct.pack("<II4sIIIII", 32, 0x4, b"DX10", 0, 0, 0, 0, 0)
+    hdr += struct.pack("<II4sIIIII", 32, 0x4, b"DXT5", 0, 0, 0, 0, 0)
     hdr += struct.pack("<IIIII", 0x1000, 0, 0, 0, 0)
-    hdr += struct.pack("<IIIII", 77, 3, 0, 1, 0)  # DXGI_FORMAT_BC3_UNORM
     return Image.open(io.BytesIO(hdr + bytes(raw))).convert("RGBA")
 
 

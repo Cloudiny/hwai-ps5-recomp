@@ -486,24 +486,38 @@ static _Noreturn void depth_copy_fail(const p_copy_t2t *p, const char *reason) {
              p->dr.xoffset, p->dr.yoffset, p->dr.zoffset, p->dr.width, p->dr.height, p->dr.depth);
 }
 
+static int depth_sub_disjoint(const Sub *a, const Sub *b) {
+    if (a->level != b->level) return 1;
+    const uint32_t al0 = a->layer0 + (uint32_t)a->z, bl0 = b->layer0 + (uint32_t)b->z;
+    if (al0 + a->nz <= bl0 || bl0 + b->nz <= al0) return 1;
+    if ((uint32_t)a->x + a->w <= (uint32_t)b->x || (uint32_t)b->x + b->w <= (uint32_t)a->x) return 1;
+    if ((uint32_t)a->y + a->h <= (uint32_t)b->y || (uint32_t)b->y + b->h <= (uint32_t)a->y) return 1;
+    return 0;
+}
+
 static int copy_depth_stencil(VkExec *ex, const p_copy_t2t *p) {
     if (!combined_depth_stencil(p->src) && !combined_depth_stencil(p->dst)) return 0;
     if (!p->src || !p->dst || p->flags || p->src->d.format != NVN_FORMAT_DEPTH32F_STENCIL8 ||
         p->dst->d.format != p->src->d.format) depth_copy_fail(p, "formats or flags");
     const uint64_t sa = (uintptr_t)p->src->mem, da = (uintptr_t)p->dst->mem;
     if (!sa || !da || !p->src->L.size || !p->dst->L.size ||
-        p->src->L.size > UINT64_MAX - sa || p->dst->L.size > UINT64_MAX - da ||
-        (sa <= da ? da - sa < p->src->L.size : sa - da < p->dst->L.size))
-        depth_copy_fail(p, "overlapping or unknown guest storage");
+        p->src->L.size > UINT64_MAX - sa || p->dst->L.size > UINT64_MAX - da)
+        depth_copy_fail(p, "unknown guest storage");
+    const int mem_overlaps = (sa <= da ? da - sa < p->src->L.size : sa - da < p->dst->L.size);
     const VkTexImage *si = vk_texture_get(p->src), *di = vk_texture_get(p->dst);
     Sub s, d;
     if (!depth_copy_sub(p->src, &p->sv, p->has_sv, &p->sr, si, VK_IMAGE_USAGE_TRANSFER_SRC_BIT, &s) ||
         !depth_copy_sub(p->dst, &p->dv, p->has_dv, &p->dr, di, VK_IMAGE_USAGE_TRANSFER_DST_BIT, &d))
         depth_copy_fail(p, "image, view or region");
-    // Unbound images own independent allocations in create_tex. Distinct virtual
-    // guest addresses would not prove nonaliasing for physical-pool bound images.
-    if (si->bound || di->bound || si->image == di->image) depth_copy_fail(p, "bound or identical images");
     if (s.w != d.w || s.h != d.h || s.nz != d.nz) depth_copy_fail(p, "unequal extents");
+    // Unbound images own independent VkDeviceMemory allocations in create_tex.
+    // Same-image or bound-pool copies are valid in VK_IMAGE_LAYOUT_GENERAL when subregions are disjoint.
+    if (si->image == di->image) {
+        if (s.level == d.level && s.layer0 + s.z == d.layer0 + d.z && s.x == d.x && s.y == d.y) return 1;
+        if (!depth_sub_disjoint(&s, &d)) depth_copy_fail(p, "overlapping same-image subregions");
+    } else if ((si->bound || di->bound) && mem_overlaps && !depth_sub_disjoint(&s, &d)) {
+        depth_copy_fail(p, "overlapping bound-pool storage");
+    }
     // Vulkan 1.0 VkImageSubresourceLayers permits DEPTH|STENCIL together. Both
     // subresources must name the same aspects and compatible depth/stencil formats:
     // https://docs.vulkan.org/refpages/latest/refpages/source/VkImageSubresourceLayers.html
