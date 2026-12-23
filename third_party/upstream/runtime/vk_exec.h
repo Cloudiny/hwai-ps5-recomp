@@ -110,7 +110,7 @@ typedef struct VkExec {
                                          // or the last in-pass barrier
     const void *fb_fs;                   // feedback_scan's memo: fragment shader, texture bind serial, pass serial
     uint32_t fb_serial, fb_pass, fb_sampled;
-    uint32_t tex_serial, pass_serial;    // bumped by every texture or image bind and pass begin
+    uint32_t tex_serial, tex_serial_fs, pass_serial;    // bumped by every texture or image bind and pass begin
 } VkExec;
 
 typedef void (*VkExecWorkFn)(VkExec *ex, void *context);
@@ -163,6 +163,7 @@ typedef struct {
     uint64_t quads_gpu, quads_cpu;       // GPU conversion versus ordered CPU argument fallback
 } VkExecFrame;
 extern VkExecFrame vk_exec_frame;
+
 void vk_exec_frame_written(const tex_t *t);                    // vk_texture_gpu_written: t rendered or copied into
 uint64_t vk_exec_recording_fence(void);                        // fence of the submission this thread records, else 0
 void vk_exec_frame_log(const tex_t *presented, uint64_t frame);

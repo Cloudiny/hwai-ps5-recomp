@@ -440,6 +440,11 @@ int vk_sync_fence_wait(uint64_t value, uint64_t timeout_ns);   // 1 when done; 0
 uint64_t vk_sync_fence_done(void);         // highest done value
 uint64_t vk_sync_issued(void);             // newest submitted value (the one being recorded is this + 1)
 void vk_sync_finish(void);                 // every submitted value done
+void vk_sync_flush_submits(void);          // waits until every enqueued submit job was handed to vkQueueSubmit2
+void vk_sync_wait_submit_seq(uint64_t seq);
+uint64_t vk_sync_enqueue_upload(VkCommandBuffer cb, VkFence fence);
+uint64_t vk_sync_enqueue_present(VkCommandBuffer cb, VkSemaphore wait_sem, VkPipelineStageFlags2 wait_stage,
+                                 VkSemaphore sig_sem, VkFence fence);
 void vk_sync_shutdown(void);               // finish, stop the completion thread, free the command buffers
 // The op-stream replay (vk_exec.c): records the command handles of one submission into cb, which the caller has
 // begun and ends. fence is the value this submission will signal. Returns the number of commands recorded into the

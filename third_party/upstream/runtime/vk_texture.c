@@ -143,11 +143,50 @@ static uint64_t n_checks;    // draw-binding storage checks (make_fresh_snap) si
 static uint32_t agen[AGEN_N];
 static uint32_t reg_serial;
 
+// Lock-free flat slot-token mirror for the primary active texture pool (avoids tex_lock + hash probe in slot_still).
+#define FAST_POOL_MAX 65536u
+typedef struct { uint32_t serial; uint16_t agen_i; uint16_t valid; } FastSlot;
+static uint64_t fast_pool_addr;
+static uint32_t fast_pool_count;
+static uint64_t fast_pool_mem_gen;
+static FastSlot fast_slots[FAST_POOL_MAX];
+
 static uint32_t agen_idx(uint64_t addr) { return (uint32_t)(addr * 0x9E3779B97F4A7C15ull >> 52); }
+
+static void fast_pool_invalidate_all_locked(void) {
+    __atomic_store_n(&fast_pool_addr, 0, __ATOMIC_RELEASE);
+}
+
+static void fast_pool_set_locked(const dpool_ref *pool, int id, uint32_t serial, uint64_t tex_mem, int valid) {
+    if (!pool || !pool->addr || !pool->count || pool->count > FAST_POOL_MAX || id < 0 || (uint32_t)id >= pool->count)
+        return;
+    uint64_t mg = vk_mem_gen();
+    if (fast_pool_addr != pool->addr || fast_pool_count != pool->count || fast_pool_mem_gen != mg) {
+        if (fast_pool_addr && fast_pool_mem_gen == mg && pool->count < 256 && pool->count < fast_pool_count)
+            return;
+        if (!fast_pool_addr || fast_pool_mem_gen != mg || pool->count >= fast_pool_count) {
+            __atomic_store_n(&fast_pool_addr, 0, __ATOMIC_RELEASE);
+            memset(fast_slots, 0, sizeof(FastSlot) * pool->count);
+            fast_pool_count = pool->count;
+            fast_pool_mem_gen = mg;
+            __atomic_store_n(&fast_pool_addr, pool->addr, __ATOMIC_RELEASE);
+        }
+    }
+    if (fast_pool_addr == pool->addr && fast_pool_count == pool->count && fast_pool_mem_gen == mg) {
+        if (valid) {
+            fast_slots[id].agen_i = (uint16_t)agen_idx(tex_mem);
+            fast_slots[id].valid = 1;
+            __atomic_store_n(&fast_slots[id].serial, serial, __ATOMIC_RELEASE);
+        } else {
+            __atomic_store_n(&fast_slots[id].serial, 0, __ATOMIC_RELEASE);
+            fast_slots[id].valid = 0;
+        }
+    }
+}
 
 static void tex_gen_bump(uint64_t addr) {
     if (!++tex_gen) tex_gen = 1;
-    slots_gen++;
+    __atomic_add_fetch(&slots_gen, 1, __ATOMIC_RELEASE);
     uint32_t *g = &agen[agen_idx(addr)];
     __atomic_store_n(g, *g + 1, __ATOMIC_RELEASE);
 }
@@ -1098,10 +1137,13 @@ static DescSlot *descriptor_slot(const dpool_ref *pool, int id, uint32_t limit, 
 }
 
 static void descriptor_registered(DescSlot *d, uint32_t kind) {
+    uint32_t old_kind = d->kind;
     memset(d, 0, sizeof *d);
     if (!++reg_serial) ++reg_serial;
     d->serial = reg_serial, d->kind = kind;
-    slots_gen++, samp_gen++;   // a registration can replace bytes previously used by either kind
+    __atomic_add_fetch(&slots_gen, 1, __ATOMIC_RELEASE);
+    if (kind == DESC_SAMPLER || old_kind == DESC_SAMPLER)
+        __atomic_add_fetch(&samp_gen, 1, __ATOMIC_RELEASE);
 }
 
 void vk_texture_register(const dpool_ref *pool, int id, const tex_t *t, const view_t *v) {
@@ -1114,14 +1156,25 @@ void vk_texture_register(const dpool_ref *pool, int id, const tex_t *t, const vi
         unlock();
         return;
     }
+    int hv = v != NULL;
+    if (d->kind == DESC_TEXTURE && d->u.tex.used &&
+        d->u.tex.t.mem == t->mem &&
+        memcmp(&d->u.tex.t.d, &t->d, sizeof t->d) == 0 &&
+        d->u.tex.has_view == hv &&
+        (!hv || memcmp(&d->u.tex.v, v, sizeof *v) == 0)) {
+        fast_pool_set_locked(pool, id, d->serial, (uintptr_t)t->mem, 1);
+        unlock();
+        return;
+    }
     descriptor_registered(d, DESC_TEXTURE);
     TexSlot *s = &d->u.tex;
     s->t = *t;
     s->used = 1;
     s->ce = NULL;
-    s->has_view = v != NULL;
+    s->has_view = hv;
     if (v) s->v = *v;
     else memset(&s->v, 0, sizeof s->v);
+    fast_pool_set_locked(pool, id, d->serial, (uintptr_t)t->mem, 1);
     unlock();
 }
 
@@ -1168,9 +1221,21 @@ static Tex *slot_resolve(TexSlot *s, view_t *view, int *has_view) {
 
 void vk_texture_lock(void) { lock(); }
 void vk_texture_unlock(void) { unlock(); }
-uint32_t vk_texture_slots_gen(void) { return slots_gen; }
+uint32_t vk_texture_slots_gen(void) { return __atomic_load_n(&slots_gen, __ATOMIC_ACQUIRE); }
 
 uint64_t vk_texture_slot_token(const dpool_ref *pool, int id) {
+    if (pool && id >= 0 && (uint32_t)id < FAST_POOL_MAX) {
+        uint64_t fa = __atomic_load_n(&fast_pool_addr, __ATOMIC_ACQUIRE);
+        uint64_t mg = vk_mem_gen();
+        if (fa && fa == pool->addr && (uint32_t)id < fast_pool_count && fast_pool_mem_gen == mg) {
+            uint32_t ser = __atomic_load_n(&fast_slots[id].serial, __ATOMIC_ACQUIRE);
+            if (ser && fast_slots[id].valid) {
+                uint16_t ai = fast_slots[id].agen_i;
+                if (__atomic_load_n(&fast_pool_addr, __ATOMIC_ACQUIRE) == fa && fast_pool_mem_gen == vk_mem_gen())
+                    return ((uint64_t)ser << 32) | __atomic_load_n(&agen[ai], __ATOMIC_ACQUIRE);
+            }
+        }
+    }
     // tex_lock is recursive: callers may already hold it, or may be checking a cache before acquiring it.
     lock();
     DescSlot *d = descriptor_slot(pool, id, 1u << 20, 0);
@@ -1179,7 +1244,7 @@ uint64_t vk_texture_slot_token(const dpool_ref *pool, int id) {
     unlock();
     return token;
 }
-uint32_t vk_sampler_gen(void) { return __atomic_load_n(&samp_gen, __ATOMIC_RELAXED); }
+uint32_t vk_sampler_gen(void) { return __atomic_load_n(&samp_gen, __ATOMIC_ACQUIRE); }
 
 const VkTexImage *vk_texture_by_id(const dpool_ref *pool, int id, view_t *view, int *has_view) {
     lock();
@@ -1832,9 +1897,14 @@ void vk_sampler_register(const dpool_ref *pool, int id, const samp_par *s) {
         unlock();
         return;
     }
+    if (d->kind == DESC_SAMPLER && d->u.sampler.used && memcmp(&d->u.sampler.p, s, sizeof *s) == 0) {
+        unlock();
+        return;
+    }
     descriptor_registered(d, DESC_SAMPLER);
     d->u.sampler.p = *s;
     d->u.sampler.used = 1;
+    fast_pool_set_locked(pool, id, 0, 0, 0);
     unlock();
 }
 
@@ -1931,7 +2001,11 @@ void vk_texture_descriptors_retire(uint64_t addr, uint64_t size, uint64_t storag
         gone[n++] = key;
     }
     for (uint32_t i = 0; i < n; i++) free(nvn_hm_del(&descriptors, &gone[i]));
-    if (n) slots_gen++, samp_gen++;
+    if (n) {
+        fast_pool_invalidate_all_locked();
+        __atomic_add_fetch(&slots_gen, 1, __ATOMIC_RELEASE);
+        __atomic_add_fetch(&samp_gen, 1, __ATOMIC_RELEASE);
+    }
     free(gone);
     unlock();
 }
@@ -1982,6 +2056,7 @@ void vk_texture_shutdown(void) {
     for (uint32_t i = 0; i < descriptors.cap; i++) free(descriptors.vals[i]);
     free(descriptors.keys), free(descriptors.vals);
     descriptors = (nvn_hmap){.klen = sizeof(VkDescKey)};
+    fast_pool_invalidate_all_locked();
     nreleased = 0;
     rel_head = rel_tail = NULL;
     unlock();

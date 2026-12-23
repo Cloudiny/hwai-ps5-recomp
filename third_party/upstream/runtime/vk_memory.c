@@ -342,6 +342,7 @@ void vk_pool_fini(pool_t *p) {
     vk_texture_range_gone(r->lo, r->size, r->alloc);
     if (r->used && r->kind != POOL_VIRT) {
         vk_upload_flush(1);
+        vk_sync_flush_submits();
         vk_queue_lock();
         vkQueueWaitIdle(c->gfx_queue);
         vk_queue_unlock();
@@ -2309,19 +2310,13 @@ uint64_t vk_upload_flush(int wait) {
             vkCmdWriteTimestamp(open_b.cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, up_pool, 2 * (uint32_t)open_b.ts + 1);
         vkEndCommandBuffer(open_b.cb);
         plat_inc64(&up_batches);
-        VkSubmitInfo si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &open_b.cb};
-        vk_queue_lock();
-        VkResult r = vkQueueSubmit(c->gfx_queue, 1, &si, open_b.fence);
-        vk_queue_unlock();
-        if (r != VK_SUCCESS) {
-            vk_device_fault_report(r);
-            rt_fatal("vk: upload submit failed (%d)", (int)r);
-        }
+        vk_sync_enqueue_upload(open_b.cb, open_b.fence);
         if (ninflight == cap_inflight) grow((void **)&inflight, &cap_inflight, sizeof *inflight);
         inflight[ninflight++] = open_b;
         open_active = 0;
     }
     if (c && wait) {
+        if (ninflight && done_seq < seq) vk_sync_flush_submits();
         uint64_t w0 = ninflight && done_seq < seq ? kern_now_ns() : 0;
         while (ninflight && done_seq < seq) {
             // A lost device returns at once and its fence never signals: without this check the loop spins forever
@@ -2401,6 +2396,7 @@ void vk_mem_shutdown(void) {
     VkCtx *c = vk_ctx();
     if (!c) return;
     vk_upload_flush(1);
+    vk_sync_flush_submits();
     vk_queue_lock();
     vkDeviceWaitIdle(c->device);
     vk_queue_unlock();

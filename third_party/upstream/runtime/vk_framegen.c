@@ -234,6 +234,7 @@ static int fail(VkCtx *c, const char *what) {
     rt_log("fg: %s: off", what);
     S.dead = 1;
     display_idle();
+    vk_sync_flush_submits();
     vk_queue_lock();
     vkDeviceWaitIdle(c->device);
     vk_queue_unlock();
@@ -351,6 +352,7 @@ static int ensure_images(VkCtx *c, uint32_t w, uint32_t h, int frames, int mode,
     if (S.w == w && S.h == h && S.frames == frames && S.img_fmt == f) return 1;
     if (S.w) {
         display_idle();
+        vk_sync_flush_submits();
         vk_queue_lock();
         vkDeviceWaitIdle(c->device);
         vk_queue_unlock();
@@ -525,6 +527,7 @@ static int record(VkImage src, VkFormat fmt, int w, int h, const int crop[4], ui
     if (!mode) {
         if (S.w) {
             display_idle();
+            vk_sync_flush_submits();
             vk_queue_lock();
             vkDeviceWaitIdle(c->device);
             vk_queue_unlock();
@@ -697,6 +700,7 @@ static int record(VkImage src, VkFormat fmt, int w, int h, const int crop[4], ui
     VkCommandBufferSubmitInfo cbi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = cb};
     VkSubmitInfo2 si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2, .commandBufferInfoCount = 1, .pCommandBufferInfos = &cbi};
     vkResetFences(c->device, 1, &S.fence);
+    vk_sync_flush_submits();
     vk_queue_lock();
     VkResult r = vkQueueSubmit2(c->gfx_queue, 1, &si, S.fence);
     vk_queue_unlock();

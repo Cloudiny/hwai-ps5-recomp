@@ -130,6 +130,8 @@ static uint8_t *g_cap_ptr;
 static VkDeviceSize g_cap_size;
 static int g_cap_w, g_cap_h, g_cap_valid;
 static int g_flip_on;            // vk_present_blit submitted the blit of swapchain image g_flip_idx; vk_present_flip presents it
+static uint64_t g_flip_sub_seq;
+static uint64_t g_slot_sub_seq[FRAMES];
 static uint32_t g_flip_idx;
 
 // ---- TOTK_FLIGHT thumbnails (flight.c; g_pl): each present also blits the swapchain image down into slot frame % g_th_n
@@ -279,7 +281,10 @@ const char *gfx_window_present_mode(void) { return __atomic_load_n(&g_present_go
 static void flip_locked(void) {
     if (!g_flip_on) return;
     g_flip_on = 0;
+    uint64_t seq = g_flip_sub_seq;
+    g_flip_sub_seq = 0;
     if (!g_sc) return;
+    if (seq) vk_sync_wait_submit_seq(seq);
     VkPresentInfoKHR pi = {.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, .waitSemaphoreCount = 1,
                            .pWaitSemaphores = &g_render_done[g_flip_idx], .swapchainCount = 1, .pSwapchains = &g_sc,
                            .pImageIndices = &g_flip_idx};
@@ -337,6 +342,7 @@ static int create_swapchain(void) {
     if (caps.maxImageCount && count > caps.maxImageCount) count = caps.maxImageCount;
     if (count > 8) count = 8;
 
+    vk_sync_flush_submits();
     vk_queue_lock();
     vkDeviceWaitIdle(c->device);
     VkSwapchainKHR old = g_sc;
@@ -630,6 +636,7 @@ static void present_image_locked(VkImage src, VkImageLayout layout, VkFormat fmt
     if (wsys_minimized() || !g_sc) goto out;
 
     unsigned slot = g_frame % FRAMES;
+    if (g_slot_sub_seq[slot]) vk_sync_wait_submit_seq(g_slot_sub_seq[slot]);
     if (vkWaitForFences(c->device, 1, &g_fence[slot], VK_TRUE, 5000000000ull) != VK_SUCCESS) {
         rt_log("gfx: present fence wait timed out");
         goto out;
@@ -793,28 +800,17 @@ static void present_image_locked(VkImage src, VkImageLayout layout, VkFormat fmt
     if (timed) vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, g_ts_pool, 2 * slot + 1);
     vkEndCommandBuffer(cb);
 
-    VkSemaphoreSubmitInfo wait = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, .semaphore = g_acquire[slot],
-                                  .stageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT};
-    VkSemaphoreSubmitInfo sig = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, .semaphore = g_render_done[idx],
-                                 .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT};
-    VkCommandBufferSubmitInfo cbi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = cb};
-    VkSubmitInfo2 si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2, .waitSemaphoreInfoCount = 1, .pWaitSemaphoreInfos = &wait,
-                        .commandBufferInfoCount = 1, .pCommandBufferInfos = &cbi, .signalSemaphoreInfoCount = 1,
-                        .pSignalSemaphoreInfos = &sig};
-    vk_queue_lock();
-    r = vkQueueSubmit2(c->gfx_queue, 1, &si, g_fence[slot]);
-    vk_queue_unlock();
-    if (r == VK_SUCCESS) {
-        g_ts_on[slot] = (uint8_t)timed;
-        g_flip_on = 1;
-        g_flip_idx = idx;
-        if (!defer) flip_locked();
-    } else {
-        vk_device_fault_report(r);
-        rt_log("gfx: present submit failed (%d)", (int)r);
-    }
+    uint64_t sub_seq = vk_sync_enqueue_present(cb, g_acquire[slot], VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+                                               g_render_done[idx], g_fence[slot]);
+    g_slot_sub_seq[slot] = sub_seq;
+    g_ts_on[slot] = (uint8_t)timed;
+    g_flip_on = 1;
+    g_flip_idx = idx;
+    g_flip_sub_seq = sub_seq;
+    if (!defer) flip_locked();
     g_frame++;
     if (cap) {
+        if (sub_seq) vk_sync_wait_submit_seq(sub_seq);
         vkWaitForFences(c->device, 1, &g_fence[slot], VK_TRUE, 5000000000ull);
         vmaInvalidateAllocation(c->vma, g_cap_alloc, 0, VK_WHOLE_SIZE);
         g_cap_w = (int)g_sc_ext.width;
@@ -868,10 +864,13 @@ void gfx_window_release_vk(void) {
     VkCtx *c = vk_ctx();
     plat_rmutex_lock(&g_pl);
     if (c && g_started) {
+        vk_sync_flush_submits();
         vk_queue_lock();
         vkDeviceWaitIdle(c->device);
         vk_queue_unlock();
         g_flip_on = 0;   // its blit is done (device idle); the swapchain goes away unpresented
+        g_flip_sub_seq = 0;
+        memset(g_slot_sub_seq, 0, sizeof g_slot_sub_seq);
         if (g_ts_pool) vkDestroyQueryPool(c->device, g_ts_pool, NULL);
         g_ts_pool = VK_NULL_HANDLE;
         g_ts_state = 0;
