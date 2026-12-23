@@ -999,7 +999,7 @@ def link_and_package(
                     break
         ini_text = gen_ps5_ini.generate_ps5_ini(
             caps=caps_data,
-            res="1920x1080",
+            res="3840x2160",
             hz=60,
             frame_gen="off",
             xlate_id=detected_xlate_id,

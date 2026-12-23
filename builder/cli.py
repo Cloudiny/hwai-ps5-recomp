@@ -442,9 +442,9 @@ def run_build_pipeline(
     *,
     game_dir: Path,
     title_dir: Path,
-    res: str = "2560x1440",
+    res: str = "3840x2160",
     hz: int = 60,
-    frame_gen: str = "fsr3",
+    frame_gen: str = "off",
     storage_root: str = "/data",
     include_prompts: bool = True,
     prompts_layout: str = "nintendo",
@@ -631,9 +631,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--title-dir", type=Path, default=None, help=f"Staged {TITLE_ID} output directory.")
     parser.add_argument("--prompts-dir", type=Path, default=None, help="PlayStation prompt overlay directory.")
     parser.add_argument("--shaders-dir", type=Path, default=None, help="Prepared PS5 shader cache directory.")
-    parser.add_argument("--res", choices=("1920x1080", "2560x1440", "3840x2160"), default="2560x1440")
+    parser.add_argument("--res", choices=("1920x1080", "2560x1440", "3840x2160"), default="3840x2160")
     parser.add_argument("--hz", type=int, choices=(60, 120), default=60)
-    parser.add_argument("--frame-gen", choices=("off", "fsr3"), default="fsr3")
+    parser.add_argument("--frame-gen", choices=("off", "fsr3"), default="off")
     parser.add_argument("--storage", choices=SUPPORTED_STORAGE_ROOTS, default="/data")
     parser.add_argument("--jobs", type=int, default=None, help="Parallel compile jobs for --build.")
     parser.add_argument("--cover-image", type=Path, default=None, help="Optional user-supplied cover image.")

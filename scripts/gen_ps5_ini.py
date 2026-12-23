@@ -48,9 +48,9 @@ def _detect_default_xlate_id() -> str | None:
 
 def generate_ps5_ini(
     caps: dict[str, Any],
-    res: str = "2560x1440",
+    res: str = "3840x2160",
     hz: int = 60,
-    frame_gen: str = "fsr3",
+    frame_gen: str = "off",
     *,
     window_size: str | None = None,
     packed_romfs: bool = True,
@@ -61,9 +61,18 @@ def generate_ps5_ini(
     """Render a hardware-safe PS5 runtime INI string."""
     if res not in VALID_RES:
         raise ValueError(f"Unsupported --res {res!r}; expected one of {VALID_RES}")
-    resolved_window_size = window_size if window_size is not None else res
-    if resolved_window_size not in VALID_RES:
-        raise ValueError(f"Unsupported --window-size {resolved_window_size!r}; expected one of {VALID_RES}")
+    if window_size is not None:
+        if window_size not in VALID_RES:
+            raise ValueError(f"Unsupported --window-size {window_size!r}; expected one of {VALID_RES}")
+        resolved_window_size = window_size
+        resolved_render_res = res
+    elif res == "3840x2160":
+        # Default 4K profile: verified 60 FPS 1440p -> 4K FSR 1 (EASU + RCAS).
+        resolved_window_size = "3840x2160"
+        resolved_render_res = "2560x1440"
+    else:
+        resolved_window_size = res
+        resolved_render_res = res
     if hz not in VALID_HZ:
         raise ValueError(f"Unsupported --hz {hz!r}; expected one of {VALID_HZ}")
     if frame_gen not in VALID_FRAME_GEN:
@@ -122,8 +131,8 @@ def generate_ps5_ini(
         "splash = 0",
         "console = 0",
         f"window_size = {resolved_window_size}",
-        f"output_res = {res}",
-        f"scene_res = {res}",
+        f"output_res = {resolved_render_res}",
+        f"scene_res = {resolved_render_res}",
         f"upscaler = {upscaler_value}",
         "dlss_mode = quality",
         "window_filter = fsr1",
@@ -174,10 +183,10 @@ def generate_ps5_ini(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=f"Generate {INI_NAME} from verified PS5 Vulkan caps.")
     parser.add_argument("--caps", type=Path, default=DEFAULT_CAPS_PATH)
-    parser.add_argument("--res", choices=VALID_RES, default="2560x1440")
+    parser.add_argument("--res", choices=VALID_RES, default="3840x2160")
     parser.add_argument("--window-size", choices=VALID_RES, default=None)
     parser.add_argument("--hz", type=int, choices=VALID_HZ, default=60)
-    parser.add_argument("--frame-gen", choices=VALID_FRAME_GEN, default="fsr3")
+    parser.add_argument("--frame-gen", choices=VALID_FRAME_GEN, default="off")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT_PATH)
     parser.add_argument("--packed-romfs", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--xlate-id", type=str, default=None)

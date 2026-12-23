@@ -114,7 +114,6 @@ static float g_font_scale = 0.0f;
 static ImFont *g_font_main = nullptr;
 static ImFont *g_font_title = nullptr;
 
-static int g_tab = 0;       /* 0=Display, 1=HUD/Perf, 2=Pad/System */
 static int g_focus = 0;
 static uint64_t g_prev_btn = 0;
 static uint64_t g_repeat_ns = 0;
@@ -335,18 +334,25 @@ static void draw_zonai_fps_hud(const MenuTarget *t, int mode, float s) {
     ImDrawList *dl = ImGui::GetForegroundDrawList();
     const float pad = 20.0f * s;
 
+    char res_tag[40];
+    const int is_4k_fsr = (t->width == 3840 && t->height == 2160 &&
+                           strcmp(cfg_v("OUTPUT_RES"), "2560x1440") == 0 &&
+                           strcmp(cfg_v("UPSCALER"), "fsr") == 0);
+    if (is_4k_fsr) snprintf(res_tag, sizeof(res_tag), "4K FSR (1440p>4K)");
+    else snprintf(res_tag, sizeof(res_tag), "%ux%u", (unsigned)t->width, (unsigned)t->height);
+
     if (mode == 1) {
         /* Compact Zonai Pill */
         char text[160];
         if (fg_boosting) {
-            snprintf(text, sizeof(text), "%.1f FPS (%.0f real · %s)   |   %.1f ms   |   %ux%u",
-                     disp_fps, fps, fg_tag, ms, (unsigned)t->width, (unsigned)t->height);
+            snprintf(text, sizeof(text), "%.1f FPS (%.0f real · %s)   |   %.1f ms   |   %s",
+                     disp_fps, fps, fg_tag, ms, res_tag);
         } else if (fg_mode > 0) {
-            snprintf(text, sizeof(text), "%.1f FPS (%s)   |   %.1f ms   |   %ux%u",
-                     fps, fg_tag, ms, (unsigned)t->width, (unsigned)t->height);
+            snprintf(text, sizeof(text), "%.1f FPS (%s)   |   %.1f ms   |   %s",
+                     fps, fg_tag, ms, res_tag);
         } else {
-            snprintf(text, sizeof(text), "%.1f FPS   |   %.1f ms   |   %ux%u",
-                     fps, ms, (unsigned)t->width, (unsigned)t->height);
+            snprintf(text, sizeof(text), "%.1f FPS   |   %.1f ms   |   %s",
+                     fps, ms, res_tag);
         }
         ImVec2 tsz = g_font_main->CalcTextSizeA(22.0f * s, FLT_MAX, 0.0f, text);
         float h = 42.0f * s;
@@ -426,14 +432,14 @@ static void draw_zonai_fps_hud(const MenuTarget *t, int mode, float s) {
                                 : "DMEM Free: %u MiB  |  FMEM Free: %u MiB",
              dmem_free_mib, fmem_free_mib);
     if (fg_boosting) {
-        snprintf(l3, sizeof(l3), "%ux%u  |  %s: %.0f -> %.0f FPS (+%.0f gen)",
-                 (unsigned)t->width, (unsigned)t->height, fg_tag, fps, disp_fps, fg_made);
+        snprintf(l3, sizeof(l3), "%s  |  %s: %.0f -> %.0f FPS (+%.0f gen)",
+                 res_tag, fg_tag, fps, disp_fps, fg_made);
     } else if (fg_mode > 0) {
-        snprintf(l3, sizeof(l3), "%ux%u  |  %s (0 gen)  |  RADV NAVI21",
-                 (unsigned)t->width, (unsigned)t->height, fg_tag);
+        snprintf(l3, sizeof(l3), "%s  |  %s (0 gen)  |  RADV NAVI21",
+                 res_tag, fg_tag);
     } else {
-        snprintf(l3, sizeof(l3), "%ux%u  |  RADV NAVI21 (UMA Zero-Copy)",
-                 (unsigned)t->width, (unsigned)t->height);
+        snprintf(l3, sizeof(l3), "%s  |  RADV NAVI21 (UMA Zero-Copy)",
+                 res_tag);
     }
 
     dl->AddText(g_font_main, 19.0f * s, ImVec2(p0.x + 16.0f * s, y), COL_IVORY, l1);
@@ -446,125 +452,106 @@ static void draw_zonai_fps_hud(const MenuTarget *t, int mode, float s) {
                    : "L3 + R3: Cycle / Hide   |   Touchpad + Options: PS5 Menu");
 }
 
-/* ---- PS5-Only Menu Data Model ---- */
+/* ---- Minimalist Single-Panel PS5-Only Menu Data Model ---- */
+enum {
+    ROW_RES = 0,
+    ROW_FPS_CAP,
+    ROW_UPSCALER,
+    ROW_SHARPNESS,
+    ROW_FRAME_GEN,
+    ROW_HDR,
+    ROW_LANG,
+    ROW_RUMBLE,
+    ROW_MOTION,
+    ROW_HUD_MODE,
+    ROW_RESTORE,
+    ROW_RESUME,
+    ROW_EXIT,
+    ROW_COUNT
+};
+
 struct ChoiceRow {
     const char *label_es;
     const char *label_en;
-    const char *desc_es;
-    const char *desc_en;
     const char *cfg_key;
-    const char *values[6];
-    const char *disp_es[6];
-    const char *disp_en[6];
+    const char *values[8];
+    const char *disp_es[8];
+    const char *disp_en[8];
     int count;
     int restart;
 };
 
-static const ChoiceRow kTab0Display[] = {
-    {
-        "Resolucion de salida", "Output Resolution",
-        "Resolucion nativa del juego en PS5 (1080p recomendado para 12 GiB DMEM). Requiere reinicio.",
-        "Native game resolution on PS5 (1080p recommended for 12 GiB DMEM). Requires restart.",
-        "OUTPUT_RES",
-        {"1280x720", "1920x1080", "2560x1440"},
-        {"720p (1280x720)", "1080p (Recomendado)", "1440p (Experimental)"},
-        {"720p (1280x720)", "1080p (Recommended)", "1440p (Experimental)"},
-        3, 1
-    },
-    {
-        "Limite de FPS", "FPS Target",
-        "Limite de presentacion en tiempo real. 60 FPS es la velocidad nativa del juego.",
-        "Real-time presentation cap. 60 FPS matches the game's native simulation speed.",
-        "FPS_LIMIT",
-        {"30", "60"},
-        {"30 FPS", "60 FPS (Nativo)"},
-        {"30 FPS", "60 FPS (Native)"},
-        2, 0
-    },
-    {
-        "Frame Generation", "Frame Generation",
-        "Interpolacion de cuadros por flujo optico en GPU. Auto rellena caidas en batalla hasta el refresco del TV.",
-        "GPU optical-flow frame interpolation. Auto fills battle drops up to display refresh (2x doubles 30->60 / 60->120).",
-        "FRAME_GEN",
-        {"off", "auto", "2x"},
-        {"Desactivado", "Auto (Dinamico)", "2x (Fijo)"},
-        {"Off", "Auto (Dynamic)", "2x (Fixed)"},
-        3, 0
-    },
-    {
-        "Escalado de imagen", "Image Upscaler",
-        "Filtro de escalado hacia la salida HDMI de PS5 (FSR 1 recomendado).",
-        "Upscaling filter to PS5 HDMI output (FSR 1 recommended).",
-        "UPSCALER",
-        {"fsr", "bilinear"},
-        {"AMD FSR 1", "Bilineal"},
-        {"AMD FSR 1", "Bilinear"},
-        2, 0
-    },
-    {
-        "Nitidez (FSR)", "Sharpness (FSR)",
-        "Intensidad de realce RCAS cuando AMD FSR 1 esta activo.",
-        "RCAS sharpening strength when AMD FSR 1 is active.",
-        "SHARPNESS",
-        {"0", "20", "40", "60", "80", "100"},
-        {"0%", "20%", "40%", "60%", "80%", "100%"},
-        {"0%", "20%", "40%", "60%", "80%", "100%"},
-        6, 0
-    },
-    {
-        "Antialiasing", "Anti-Aliasing",
-        "Suavizado de bordes SMAA en post-proceso sobre el frame final.",
-        "Post-process SMAA edge anti-aliasing on the final frame.",
-        "ANTIALIASING",
-        {"off", "smaa"},
-        {"Desactivado", "SMAA"},
-        {"Off", "SMAA"},
-        2, 0
-    },
-    {
-        "Salida HDR10", "HDR10 Output",
-        "Mapeo HDR10 hacia pantallas compatibles. Requiere reinicio.",
-        "HDR10 output mapping for compatible displays. Requires restart.",
-        "HDR",
-        {"0", "1"},
-        {"Desactivado (SDR)", "Activado (HDR10)"},
-        {"Off (SDR)", "On (HDR10)"},
-        2, 1
-    },
+static const ChoiceRow kRowFpsCap = {
+    "Límite de FPS", "Frame Rate Cap", "FPS_LIMIT",
+    {"60", "30"},
+    {"60 FPS", "30 FPS"},
+    {"60 FPS", "30 FPS"},
+    2, 0
+};
+static const ChoiceRow kRowUpscaler = {
+    "Escalado / FSR", "Upscaling / FSR", "UPSCALER",
+    {"fsr", "bilinear"},
+    {"AMD FSR 1", "Bilineal"},
+    {"AMD FSR 1", "Bilinear"},
+    2, 0
+};
+static const ChoiceRow kRowFrameGen = {
+    "Frame Generation", "Frame Generation", "FRAME_GEN",
+    {"off", "auto", "2x"},
+    {"Desactivado", "Auto (Dinámico)", "2x (Fijo)"},
+    {"Off", "Auto (Dynamic)", "2x (Fixed)"},
+    3, 0
+};
+static const ChoiceRow kRowHdr = {
+    "HDR10 (Reinicio)", "HDR10 (Restart)", "HDR",
+    {"0", "1"},
+    {"Desactivado (SDR)", "Activado (HDR10)"},
+    {"Off (SDR)", "On (HDR10)"},
+    2, 1
+};
+static const ChoiceRow kRowLang = {
+    "Idioma (Reinicio)", "Language (Restart)", "LANG",
+    {"", "es-419", "es", "en-US", "fr", "de", "it", "ja"},
+    {"Automático (PS5)", "Español (LatAm)", "Español (España)", "English", "Français", "Deutsch", "Italiano", "Japanese"},
+    {"Auto (PS5 System)", "Spanish (LatAm)", "Spanish (Spain)", "English", "French", "German", "Italian", "Japanese"},
+    8, 1
+};
+static const ChoiceRow kRowRumble = {
+    "Vibración DualSense", "DualSense Vibration", "RUMBLE_STRENGTH",
+    {"0", "50", "100", "130", "180"},
+    {"Desactivada", "Suave (50%)", "Normal (100%)", "Fuerte (130%)", "Máxima (180%)"},
+    {"Off", "Light (50%)", "Normal (100%)", "Strong (130%)", "Max (180%)"},
+    5, 0
+};
+static const ChoiceRow kRowMotion = {
+    "Giroscopio SixAxis", "SixAxis Gyro", "MOTION",
+    {"1", "0"},
+    {"Activado", "Desactivado"},
+    {"Enabled", "Disabled"},
+    2, 0
 };
 
-static const ChoiceRow kTab2Pad[] = {
-    {
-        "Vibracion DualSense", "DualSense Vibration",
-        "Fuerza de los motores hapticos del control DualSense.",
-        "DualSense controller vibration motor intensity.",
-        "RUMBLE_STRENGTH",
-        {"0", "50", "100", "130", "180"},
-        {"Desactivada", "Suave (50%)", "Normal (100%)", "Fuerte (130%)", "Maxima (180%)"},
-        {"Off", "Light (50%)", "Normal (100%)", "Strong (130%)", "Max (180%)"},
-        5, 0
-    },
-    {
-        "Giroscopio SixAxis", "SixAxis Motion Sensor",
-        "Activa el sensor de movimiento del DualSense para apuntado.",
-        "Enable DualSense motion sensor for gyro aiming.",
-        "MOTION",
-        {"1", "0"},
-        {"Activado", "Desactivado"},
-        {"Enabled", "Disabled"},
-        2, 0
-    },
-    {
-        "Idioma del juego", "Game Language",
-        "Idioma forzado del juego o deteccion automatica del sistema PS5. Requiere reinicio.",
-        "Forced game language or automatic PS5 system detection. Requires restart.",
-        "LANG",
-        {"", "es-419", "es", "en-US", "ja"},
-        {"Automatico (PS5)", "Espanol (LatAm)", "Espanol (Espana)", "English", "Japanese"},
-        {"Auto (PS5)", "Spanish (LatAm)", "Spanish (Spain)", "English", "Japanese"},
-        5, 1
-    },
-};
+static int detect_res_preset(void) {
+    const char *ws = cfg_v("WINDOW_SIZE");
+    const char *out = cfg_v("OUTPUT_RES");
+    if (strcmp(ws, "3840x2160") == 0 && strcmp(out, "2560x1440") == 0) return 0; /* 4K FSR */
+    if (strcmp(out, "2560x1440") == 0) return 1;                                  /* 1440p Native */
+    if (strcmp(out, "1920x1080") == 0) return 2;                                  /* 1080p Native */
+    if (strcmp(out, "3840x2160") == 0) return 3;                                  /* 4K Native */
+    return 0;
+}
+
+static void apply_res_preset(int idx) {
+    static const char *const kWin[4] = {"3840x2160", "2560x1440", "1920x1080", "3840x2160"};
+    static const char *const kOut[4] = {"2560x1440", "2560x1440", "1920x1080", "3840x2160"};
+    idx = ((idx % 4) + 4) % 4;
+    cfg_s("WINDOW_SIZE", kWin[idx]);
+    cfg_s("OUTPUT_RES", kOut[idx]);
+    cfg_s("SCENE_RES", kOut[idx]);
+    if (idx == 0) cfg_s("UPSCALER", "fsr");
+    g_restart_needed = 1;
+    g_save_ok_flag = cfg_save();
+}
 
 static int find_choice_idx(const ChoiceRow &r) {
     const char *cur = cfg_v(r.cfg_key);
@@ -578,36 +565,48 @@ static void step_choice(const ChoiceRow &r, int delta) {
     int idx = find_choice_idx(r);
     idx = (idx + delta + r.count) % r.count;
     cfg_s(r.cfg_key, r.values[idx]);
-    if (strcmp(r.cfg_key, "OUTPUT_RES") == 0) {
-        cfg_s("SCENE_RES", r.values[idx]);
-        cfg_s("WINDOW_SIZE", r.values[idx]);
-    }
+    if (strcmp(r.cfg_key, "LANG") == 0) g_lang_cached = -1;
     if (r.restart) g_restart_needed = 1;
     g_save_ok_flag = cfg_save();
 }
 
+static int current_sharpness(void) {
+    const char *v = cfg_v("SHARPNESS");
+    int s = (v && *v) ? atoi(v) : 80;
+    if (s < 0) s = 0;
+    if (s > 100) s = 100;
+    return s;
+}
+
+static void step_sharpness(int delta) {
+    int s = current_sharpness() + delta * 10;
+    if (s < 0) s = 0;
+    if (s > 100) s = 100;
+    char buf[16];
+    snprintf(buf, sizeof(buf), "%d", s);
+    cfg_s("SHARPNESS", buf);
+    g_save_ok_flag = cfg_save();
+}
+
 static void restore_ps5_defaults(void) {
-    cfg_s("OUTPUT_RES", "1920x1080");
-    cfg_s("SCENE_RES", "1920x1080");
-    cfg_s("WINDOW_SIZE", "1920x1080");
-    cfg_s("FPS_LIMIT", "60");
-    cfg_s("FRAME_GEN", "off");
+    cfg_s("WINDOW_SIZE", "3840x2160");
+    cfg_s("OUTPUT_RES", "2560x1440");
+    cfg_s("SCENE_RES", "2560x1440");
     cfg_s("UPSCALER", "fsr");
     cfg_s("SHARPNESS", "80");
+    cfg_s("FPS_LIMIT", "60");
+    cfg_s("FRAME_GEN", "off");
     cfg_s("ANTIALIASING", "off");
     cfg_s("HDR", "0");
+    cfg_s("LANG", "");
     cfg_s("RUMBLE_STRENGTH", "130");
     cfg_s("MOTION", "1");
     cfg_s("GPL", "0");
     cfg_s("VRAM_HEADROOM", "0");
     cfg_s("MEMORY", "import");
+    g_lang_cached = -1;
+    g_restart_needed = 1;
     set_perf_mode(g_perf_mode.load(std::memory_order_relaxed));
-}
-
-static int tab_item_count(int tab) {
-    if (tab == 0) return (int)(sizeof(kTab0Display) / sizeof(kTab0Display[0])) + 3; /* + Save, Continue, Exit */
-    if (tab == 1) return 2 + 3; /* FPS HUD mode, Restore Defaults, + Save, Continue, Exit */
-    return (int)(sizeof(kTab2Pad) / sizeof(kTab2Pad[0])) + 3;
 }
 
 static void handle_menu_gamepad(void) {
@@ -630,64 +629,67 @@ static void handle_menu_gamepad(void) {
     }
     g_prev_btn = btn;
 
-    int total = tab_item_count(g_tab);
-    if (newly & SW_L) {
-        g_tab = (g_tab + 2) % 3;
-        g_focus = 0;
-        return;
-    }
-    if (newly & SW_R) {
-        g_tab = (g_tab + 1) % 3;
-        g_focus = 0;
-        return;
-    }
-    if (newly & SW_A) { /* DualSense Circle -> Close menu */
+    if (newly & SW_A) { /* DualSense Circle -> Save & Close menu */
         (void)cfg_save();
         menu_toggle();
         return;
     }
     if (newly & SW_UP) {
-        g_focus = (g_focus - 1 + total) % total;
+        g_focus = (g_focus - 1 + ROW_COUNT) % ROW_COUNT;
     }
     if (newly & SW_DOWN) {
-        g_focus = (g_focus + 1) % total;
+        g_focus = (g_focus + 1) % ROW_COUNT;
     }
 
     int dir = 0;
     if (newly & SW_LEFT) dir = -1;
     else if (newly & SW_RIGHT) dir = 1;
     int confirm = (newly & SW_B) != 0; /* DualSense Cross */
+    if (!dir && !confirm) return;
+    int step = dir ? dir : 1;
 
-    int opt_count = total - 3;
-    if (g_focus < opt_count) {
-        if (dir != 0 || confirm) {
-            int step = dir != 0 ? dir : 1;
-            if (g_tab == 0) {
-                step_choice(kTab0Display[g_focus], step);
-            } else if (g_tab == 1) {
-                if (g_focus == 0) {
-                    set_perf_mode(g_perf_mode.load(std::memory_order_relaxed) + step);
-                } else if (g_focus == 1 && confirm) {
-                    restore_ps5_defaults();
-                    g_save_ok_flag = cfg_save();
-                    g_save_banner_until_ns = now + 2500000000ULL;
-                }
-            } else if (g_tab == 2) {
-                step_choice(kTab2Pad[g_focus], step);
-            }
-        }
-    } else if (confirm) {
-        int action = g_focus - opt_count;
-        if (action == 0) { /* Save hwaoi.ini */
+    switch (g_focus) {
+    case ROW_RES:       apply_res_preset(detect_res_preset() + step); break;
+    case ROW_FPS_CAP:   step_choice(kRowFpsCap, step); break;
+    case ROW_UPSCALER:  step_choice(kRowUpscaler, step); break;
+    case ROW_SHARPNESS: step_sharpness(step); break;
+    case ROW_FRAME_GEN: step_choice(kRowFrameGen, step); break;
+    case ROW_HDR:       step_choice(kRowHdr, step); break;
+    case ROW_LANG:      step_choice(kRowLang, step); break;
+    case ROW_RUMBLE:    step_choice(kRowRumble, step); break;
+    case ROW_MOTION:    step_choice(kRowMotion, step); break;
+    case ROW_HUD_MODE:
+        set_perf_mode(g_perf_mode.load(std::memory_order_relaxed) + step);
+        g_save_ok_flag = cfg_save();
+        break;
+    case ROW_RESTORE:
+        if (confirm) {
+            restore_ps5_defaults();
             g_save_ok_flag = cfg_save();
             g_save_banner_until_ns = now + 2500000000ULL;
-        } else if (action == 1) { /* Resume */
+        }
+        break;
+    case ROW_RESUME:
+        if (confirm) {
+            (void)cfg_save();
             menu_toggle();
-        } else if (action == 2) { /* Return to PS5 Home */
+        }
+        break;
+    case ROW_EXIT:
+        if (confirm) {
             (void)cfg_save();
             plat_exit(0);
         }
+        break;
+    default:
+        break;
     }
+}
+
+static void draw_down_arrow(ImDrawList *dl, ImVec2 c, float r, ImU32 col) {
+    dl->AddTriangleFilled(ImVec2(c.x - r, c.y - r * 0.55f),
+                          ImVec2(c.x + r, c.y - r * 0.55f),
+                          ImVec2(c.x, c.y + r * 0.65f), col);
 }
 
 static void draw_ps5_menu(const MenuTarget *t, float s) {
@@ -696,225 +698,192 @@ static void draw_ps5_menu(const MenuTarget *t, float s) {
     const float sw = (float)t->width;
     const float sh = (float)t->height;
 
-    /* Fullscreen dim backdrop */
-    dl->AddRectFilled(ImVec2(0, 0), ImVec2(sw, sh), IM_COL32(5, 9, 8, 175));
+    /* Subtle dark scrim */
+    dl->AddRectFilled(ImVec2(0, 0), ImVec2(sw, sh), IM_COL32(6, 10, 9, 155));
 
-    const float mw = 920.0f * s;
-    const float mh = 760.0f * s;
+    const float mw = 680.0f * s;
+    const float mh = 820.0f * s;
     const float mx = (sw - mw) * 0.5f;
     const float my = (sh - mh) * 0.5f;
     ImVec2 p0(mx, my), p1(mx + mw, my + mh);
 
-    dl->AddRectFilled(p0, p1, COL_PANEL_BG, 16.0f * s);
-    draw_zonai_rings_bg(dl, p0, p1, s);
-    dl->AddRect(p0, p1, COL_GOLD, 16.0f * s, 0, 2.2f * s);
+    /* Minimalist single panel preserving HWAoI Zonai colors */
+    dl->AddRectFilled(p0, p1, COL_PANEL_BG, 6.0f * s);
+    dl->AddRect(p0, p1, COL_GOLD_DIM, 6.0f * s, 0, 1.4f * s);
 
-    /* Header bar */
-    ImVec2 hdr_end(p1.x, p0.y + 84.0f * s);
-    dl->AddRectFilled(p0, hdr_end, IM_COL32(18, 38, 32, 240), 16.0f * s, ImDrawFlags_RoundCornersTop);
-    dl->AddLine(ImVec2(p0.x + 20.0f * s, hdr_end.y), ImVec2(p1.x - 20.0f * s, hdr_end.y), COL_GOLD, 1.8f * s);
-    draw_zonai_crest(dl, ImVec2(p0.x + 48.0f * s, p0.y + 42.0f * s), 20.0f * s, COL_GOLD, COL_JADE_BRIGHT);
-    dl->AddText(g_font_title, 30.0f * s, ImVec2(p0.x + 84.0f * s, p0.y + 18.0f * s),
-                COL_GOLD_GLOW, "HYRULE WARRIORS: AGE OF IMPRISONMENT");
-    dl->AddText(g_font_main, 18.0f * s, ImVec2(p0.x + 84.0f * s, p0.y + 52.0f * s),
-                COL_JADE_BRIGHT, es ? "PlayStation 5 Native Recomp  ·  PPSA99202  ·  RADV NAVI21"
-                                    : "PlayStation 5 Native Recomp  ·  PPSA99202  ·  RADV NAVI21");
-    {
-        const char *sub_credit = "github.com/Cloudiny";
-        ImVec2 csz = g_font_main->CalcTextSizeA(15.5f * s, FLT_MAX, 0.0f, sub_credit);
-        dl->AddText(g_font_main, 15.5f * s,
-                    ImVec2(p1.x - csz.x - 24.0f * s, p0.y + 54.0f * s),
-                    COL_SAGE_MUTED, sub_credit);
-    }
+    /* Compact title bar */
+    const float title_h = 44.0f * s;
+    dl->AddRectFilled(p0, ImVec2(p1.x, p0.y + title_h), IM_COL32(20, 38, 33, 248),
+                      6.0f * s, ImDrawFlags_RoundCornersTop);
+    dl->AddLine(ImVec2(p0.x, p0.y + title_h), ImVec2(p1.x, p0.y + title_h), COL_GOLD_DIM, 1.0f * s);
+    dl->AddText(g_font_main, 20.0f * s, ImVec2(p0.x + 18.0f * s, p0.y + 11.0f * s),
+                COL_GOLD_GLOW, "Hyrule Warriors: Age of Imprisonment  -  PS5 Menu");
 
-    /* Tab bar (L1 / R1) */
-    const char *tabs_es[3] = {"Pantalla y Graficos", "HUD y Rendimiento", "Control y Sistema"};
-    const char *tabs_en[3] = {"Display & Graphics", "HUD & Performance", "Pad & System"};
-    float ty = hdr_end.y + 16.0f * s;
-    float th = 44.0f * s;
-    float tw = (mw - 64.0f * s - 24.0f * s) / 3.0f;
-    for (int i = 0; i < 3; ++i) {
-        float tx = p0.x + 32.0f * s + (float)i * (tw + 12.0f * s);
-        ImVec2 tp0(tx, ty), tp1(tx + tw, ty + th);
-        int active = (i == g_tab);
-        dl->AddRectFilled(tp0, tp1, active ? COL_ROW_ACTIVE : COL_ROW_IDLE, 8.0f * s);
-        dl->AddRect(tp0, tp1, active ? COL_GOLD_GLOW : COL_GOLD_DIM, 8.0f * s, 0, active ? 2.0f * s : 1.0f * s);
-        const char *tl = es ? tabs_es[i] : tabs_en[i];
-        ImVec2 tsz = g_font_main->CalcTextSizeA(21.0f * s, FLT_MAX, 0.0f, tl);
-        dl->AddText(g_font_main, 21.0f * s,
-                    ImVec2(tx + (tw - tsz.x) * 0.5f, ty + (th - tsz.y) * 0.5f),
-                    active ? COL_GOLD_GLOW : COL_SAGE_MUTED, tl);
-    }
+    const float pad_x = 18.0f * s;
+    const float x0 = p0.x + pad_x;
+    const float x1 = p1.x - pad_x;
+    const float box_w = 408.0f * s;
+    const float box_x1 = x0 + box_w;
+    const float lbl_x = box_x1 + 14.0f * s;
+    const float rh = 34.0f * s;
+    const float gap = 6.0f * s;
+    float y = p0.y + title_h + 10.0f * s;
 
-    /* Rows */
-    float ry = ty + th + 20.0f * s;
-    float rh = 52.0f * s;
-    float gap = 8.0f * s;
-    float rx0 = p0.x + 32.0f * s;
-    float rx1 = p1.x - 32.0f * s;
-    const char *focus_desc = "";
+    /* Credit line (preserved GPLv3 7(b) attribution) */
+    dl->AddText(g_font_main, 16.5f * s, ImVec2(x0, y), COL_SAGE_MUTED, "PS5 Port  |  github.com/Cloudiny");
+    y += 28.0f * s;
 
-    auto draw_row = [&](int idx, const char *label, const char *val, int is_action, int restart_tag) {
-        ImVec2 r0(rx0, ry), r1(rx1, ry + rh);
-        int foc = (idx == g_focus);
-        dl->AddRectFilled(r0, r1, foc ? COL_ROW_ACTIVE : COL_ROW_IDLE, 8.0f * s);
-        dl->AddRect(r0, r1, foc ? COL_GOLD_GLOW : IM_COL32(60, 88, 78, 120), 8.0f * s, 0, foc ? 2.2f * s : 1.0f * s);
-        if (foc) {
-            dl->AddRectFilled(r0, ImVec2(r0.x + 6.0f * s, r1.y), COL_GOLD_GLOW, 8.0f * s, ImDrawFlags_RoundCornersLeft);
-        }
-        dl->AddText(g_font_main, 22.0f * s, ImVec2(r0.x + 20.0f * s, r0.y + 13.0f * s),
-                    foc ? COL_IVORY : COL_SAGE_MUTED, label);
-        if (val && *val) {
-            char vbuf[96];
-            if (!is_action) {
-                snprintf(vbuf, sizeof(vbuf), "<  %s  >", val);
-            } else {
-                snprintf(vbuf, sizeof(vbuf), "%s", val);
-            }
-            ImVec2 vsz = g_font_main->CalcTextSizeA(22.0f * s, FLT_MAX, 0.0f, vbuf);
-            dl->AddText(g_font_main, 22.0f * s, ImVec2(r1.x - vsz.x - 20.0f * s, r0.y + 13.0f * s),
-                        foc ? COL_GOLD_GLOW : COL_JADE_BRIGHT, vbuf);
-        }
-        if (restart_tag) {
-            const char *tag = es ? "[Reinicio]" : "[Restart]";
-            ImVec2 tsz = g_font_main->CalcTextSizeA(16.0f * s, FLT_MAX, 0.0f, tag);
-            dl->AddText(g_font_main, 16.0f * s, ImVec2(r0.x + 310.0f * s, r0.y + 17.0f * s), COL_WARN_AMBER, tag);
-            (void)tsz;
-        }
-        ry += rh + gap;
+    auto draw_section = [&](const char *title) {
+        y += 5.0f * s;
+        dl->AddText(g_font_main, 15.5f * s, ImVec2(x0, y), COL_GOLD, title);
+        y += 20.0f * s;
+        dl->AddLine(ImVec2(x0, y), ImVec2(x1, y), IM_COL32(158, 132, 68, 95), 1.0f * s);
+        y += 8.0f * s;
     };
 
-    int opt_n = 0;
-    if (g_tab == 0) {
-        opt_n = (int)(sizeof(kTab0Display) / sizeof(kTab0Display[0]));
-        for (int i = 0; i < opt_n; ++i) {
-            const ChoiceRow &r = kTab0Display[i];
-            int ci = find_choice_idx(r);
-            draw_row(i, es ? r.label_es : r.label_en, es ? r.disp_es[ci] : r.disp_en[ci], 0, r.restart);
-            if (i == g_focus) focus_desc = es ? r.desc_es : r.desc_en;
-        }
-    } else if (g_tab == 1) {
-        opt_n = 2;
-        int pm = g_perf_mode.load(std::memory_order_relaxed);
-        const char *pm_es[3] = {"Desactivado", "Compacto (Pildora)", "Detallado (Grafica + DMEM)"};
-        const char *pm_en[3] = {"Off", "Compact Pill", "Detailed (Graph + DMEM)"};
-        draw_row(0, es ? "Medidor de FPS (L3 + R3)" : "FPS Telemetry HUD (L3 + R3)",
-                 es ? pm_es[pm % 3] : pm_en[pm % 3], 0, 0);
-        draw_row(1, es ? "Restaurar defaults seguros PS5" : "Restore Recommended PS5 Defaults",
-                 es ? "Aplicar (X)" : "Apply (X)", 1, 0);
-        if (g_focus == 0) {
-            focus_desc = es ? "Alterna el medidor Zonai de FPS y memoria PS5 (atajo rapido: L3 + R3)."
-                            : "Cycles the Zonai FPS & PS5 memory overlay (quick shortcut: L3 + R3).";
-        } else if (g_focus == 1) {
-            focus_desc = es ? "Restaura 1080p, 60 FPS, FSR 1 (80%) y flags seguros RADV NAVI21."
-                            : "Restores 1080p, 60 FPS, FSR 1 (80%), and safe RADV NAVI21 defaults.";
-        }
+    auto draw_combo = [&](int row_idx, const char *val, const char *label) {
+        const int foc = (g_focus == row_idx);
+        ImVec2 b0(x0, y), b1(box_x1, y + rh);
+        dl->AddRectFilled(b0, b1, foc ? COL_ROW_ACTIVE : COL_ROW_IDLE, 4.0f * s);
+        dl->AddRect(b0, b1, foc ? COL_GOLD_GLOW : IM_COL32(68, 98, 86, 150), 4.0f * s, 0,
+                    foc ? 1.8f * s : 1.0f * s);
+        dl->AddText(g_font_main, 17.5f * s, ImVec2(b0.x + 12.0f * s, b0.y + 8.0f * s),
+                    foc ? COL_GOLD_GLOW : COL_IVORY, val);
+        draw_down_arrow(dl, ImVec2(b1.x - 16.0f * s, (b0.y + b1.y) * 0.5f), 5.0f * s,
+                        foc ? COL_GOLD_GLOW : COL_SAGE_MUTED);
+        dl->AddText(g_font_main, 17.5f * s, ImVec2(lbl_x, b0.y + 8.0f * s),
+                    foc ? COL_IVORY : COL_SAGE_MUTED, label);
+        y += rh + gap;
+    };
 
-        /* Live PS5 Hardware Telemetry summary box */
-        PerfStats ps = {};
-        perfmon_snapshot(&ps);
-        PortPs5Arena ar = {};
-        port_mem_query_arena(&ar);
-        ImVec2 b0(rx0, ry + 6.0f * s), b1(rx1, ry + 132.0f * s);
-        dl->AddRectFilled(b0, b1, IM_COL32(10, 18, 16, 230), 10.0f * s);
-        dl->AddRect(b0, b1, COL_GOLD_DIM, 10.0f * s);
-        char s1[160], s2[160], s3[160];
-        float fg_shown = 0.0f, fg_made = 0.0f;
-        int fg_mode = vk_fg_hud_stats(&fg_shown, &fg_made);
-        char fg_tag[16];
-        fg_mode_tag(fg_mode, fg_tag);
-        if (fg_mode > 0 && fg_shown > 0.5f && fg_made >= 1.0f) {
-            snprintf(s1, sizeof(s1), es ? "Estado en vivo:  %.1f FPS (%.0f real · %s)  |  %.1f ms  |  %ux%u"
-                                        : "Live Status:  %.1f FPS (%.0f real · %s)  |  %.1f ms  |  %ux%u",
-                     fg_shown, ps.fps, fg_tag, ps.frame_ms_avg, (unsigned)t->width, (unsigned)t->height);
-        } else {
-            snprintf(s1, sizeof(s1), es ? "Estado en vivo:  %.1f FPS  |  %.1f ms/frame  |  Salida %ux%u"
-                                        : "Live Status:  %.1f FPS  |  %.1f ms/frame  |  Output %ux%u",
-                     ps.fps, ps.frame_ms_avg, (unsigned)t->width, (unsigned)t->height);
-        }
-        snprintf(s2, sizeof(s2), es ? "Memoria PS5:  DMEM Libre %u MiB  |  FMEM Libre %u MiB  |  UMA Zero-Copy"
-                                    : "PS5 Memory:  DMEM Free %u MiB  |  FMEM Free %u MiB  |  UMA Zero-Copy",
-                 (unsigned)(ar.dmem_free_bytes >> 20), (unsigned)(ar.fmem_free_bytes >> 20));
-        snprintf(s3, sizeof(s3), "GPU: PlayStation 5 RADV NAVI21  |  GPL=0  |  SHADOW=0  |  Audio 48 kHz 5.1");
-        dl->AddText(g_font_main, 20.0f * s, ImVec2(b0.x + 18.0f * s, b0.y + 16.0f * s), COL_JADE_BRIGHT, s1);
-        dl->AddText(g_font_main, 20.0f * s, ImVec2(b0.x + 18.0f * s, b0.y + 50.0f * s), COL_GOLD_GLOW, s2);
-        dl->AddText(g_font_main, 18.5f * s, ImVec2(b0.x + 18.0f * s, b0.y + 86.0f * s), COL_SAGE_MUTED, s3);
-        ry = b1.y + 16.0f * s;
-    } else {
-        opt_n = (int)(sizeof(kTab2Pad) / sizeof(kTab2Pad[0]));
-        for (int i = 0; i < opt_n; ++i) {
-            const ChoiceRow &r = kTab2Pad[i];
-            int ci = find_choice_idx(r);
-            draw_row(i, es ? r.label_es : r.label_en, es ? r.disp_es[ci] : r.disp_en[ci], 0, r.restart);
-            if (i == g_focus) focus_desc = es ? r.desc_es : r.desc_en;
-        }
-        /* Connected DualSense status box */
-        int p1c = port_pad_slot_connected(0);
-        int p2c = port_pad_slot_connected(1);
-        ImVec2 b0(rx0, ry + 6.0f * s), b1(rx1, ry + 86.0f * s);
-        dl->AddRectFilled(b0, b1, IM_COL32(10, 18, 16, 230), 10.0f * s);
-        dl->AddRect(b0, b1, COL_GOLD_DIM, 10.0f * s);
-        char c1[160], c2[160];
-        snprintf(c1, sizeof(c1), es ? "DualSense P1: %s   |   DualSense P2 (Co-op): %s"
-                                    : "DualSense P1: %s   |   DualSense P2 (Co-op): %s",
-                 p1c ? (es ? "Conectado" : "Connected") : (es ? "Desconectado" : "Disconnected"),
-                 p2c ? (es ? "Conectado" : "Connected") : (es ? "Sin asignar" : "Not connected"));
-        snprintf(c2, sizeof(c2), es ? "Atajos PS5:  L3 + R3 (FPS HUD)   |   Touchpad + Options (Este menu)"
-                                    : "PS5 Shortcuts:  L3 + R3 (FPS HUD)   |   Touchpad + Options (This menu)");
-        dl->AddText(g_font_main, 20.0f * s, ImVec2(b0.x + 18.0f * s, b0.y + 14.0f * s), COL_IVORY, c1);
-        dl->AddText(g_font_main, 18.5f * s, ImVec2(b0.x + 18.0f * s, b0.y + 46.0f * s), COL_GOLD_DIM, c2);
-        ry = b1.y + 16.0f * s;
+    auto draw_slider = [&](int row_idx, int pct, const char *label) {
+        const int foc = (g_focus == row_idx);
+        ImVec2 b0(x0, y), b1(box_x1, y + rh);
+        dl->AddRectFilled(b0, b1, foc ? COL_ROW_ACTIVE : COL_ROW_IDLE, 4.0f * s);
+        dl->AddRect(b0, b1, foc ? COL_GOLD_GLOW : IM_COL32(68, 98, 86, 150), 4.0f * s, 0,
+                    foc ? 1.8f * s : 1.0f * s);
+        float frac = (float)pct / 100.0f;
+        float tw = 12.0f * s;
+        float tx = b0.x + 4.0f * s + frac * ((b1.x - b0.x) - tw - 8.0f * s);
+        dl->AddRectFilled(ImVec2(tx, b0.y + 4.0f * s), ImVec2(tx + tw, b1.y - 4.0f * s),
+                          foc ? COL_GOLD_GLOW : COL_GOLD, 2.0f * s);
+        char vbuf[16];
+        snprintf(vbuf, sizeof(vbuf), "%d%%", pct);
+        ImVec2 vsz = g_font_main->CalcTextSizeA(17.5f * s, FLT_MAX, 0.0f, vbuf);
+        dl->AddText(g_font_main, 17.5f * s,
+                    ImVec2((b0.x + b1.x - vsz.x) * 0.5f, b0.y + 8.0f * s),
+                    COL_IVORY, vbuf);
+        dl->AddText(g_font_main, 17.5f * s, ImVec2(lbl_x, b0.y + 8.0f * s),
+                    foc ? COL_IVORY : COL_SAGE_MUTED, label);
+        y += rh + gap;
+    };
+
+    auto draw_button = [&](int row_idx, const char *label, int is_danger) {
+        const int foc = (g_focus == row_idx);
+        ImVec2 b0(x0, y), b1(x1, y + rh + 2.0f * s);
+        ImU32 bg = foc ? (is_danger ? IM_COL32(138, 36, 36, 235) : COL_ROW_ACTIVE) : COL_ROW_IDLE;
+        dl->AddRectFilled(b0, b1, bg, 4.0f * s);
+        dl->AddRect(b0, b1, foc ? COL_GOLD_GLOW : IM_COL32(68, 98, 86, 150), 4.0f * s, 0,
+                    foc ? 1.8f * s : 1.0f * s);
+        ImVec2 tsz = g_font_main->CalcTextSizeA(18.0f * s, FLT_MAX, 0.0f, label);
+        dl->AddText(g_font_main, 18.0f * s,
+                    ImVec2((b0.x + b1.x - tsz.x) * 0.5f, b0.y + (b1.y - b0.y - tsz.y) * 0.5f),
+                    foc ? COL_GOLD_GLOW : COL_IVORY, label);
+        y += (rh + 2.0f * s) + gap;
+    };
+
+    /* DISPLAY & PERFORMANCE */
+    draw_section(es ? "PANTALLA Y RENDIMIENTO" : "DISPLAY & PERFORMANCE");
+    static const char *const kResEs[4] = {
+        "4K FSR (1440p > 4K, Recomendado)",
+        "1440p Nativo (2560x1440)",
+        "1080p Nativo (1920x1080)",
+        "4K Nativo (3840x2160)"
+    };
+    static const char *const kResEn[4] = {
+        "4K FSR (1440p > 4K, Recommended)",
+        "1440p Native (2560x1440)",
+        "1080p Native (1920x1080)",
+        "4K Native (3840x2160)"
+    };
+    int ridx = detect_res_preset();
+    draw_combo(ROW_RES, es ? kResEs[ridx] : kResEn[ridx], es ? "Resolución (Reinicio)" : "Resolution (Restart)");
+    {
+        int i = find_choice_idx(kRowFpsCap);
+        draw_combo(ROW_FPS_CAP, es ? kRowFpsCap.disp_es[i] : kRowFpsCap.disp_en[i],
+                   es ? kRowFpsCap.label_es : kRowFpsCap.label_en);
+    }
+    {
+        int i = find_choice_idx(kRowUpscaler);
+        draw_combo(ROW_UPSCALER, es ? kRowUpscaler.disp_es[i] : kRowUpscaler.disp_en[i],
+                   es ? kRowUpscaler.label_es : kRowUpscaler.label_en);
+    }
+    draw_slider(ROW_SHARPNESS, current_sharpness(), es ? "Nitidez FSR" : "FSR Sharpness");
+    {
+        int i = find_choice_idx(kRowFrameGen);
+        draw_combo(ROW_FRAME_GEN, es ? kRowFrameGen.disp_es[i] : kRowFrameGen.disp_en[i],
+                   es ? kRowFrameGen.label_es : kRowFrameGen.label_en);
+    }
+    {
+        int i = find_choice_idx(kRowHdr);
+        draw_combo(ROW_HDR, es ? kRowHdr.disp_es[i] : kRowHdr.disp_en[i],
+                   es ? kRowHdr.label_es : kRowHdr.label_en);
+    }
+    {
+        int i = find_choice_idx(kRowLang);
+        draw_combo(ROW_LANG, es ? kRowLang.disp_es[i] : kRowLang.disp_en[i],
+                   es ? kRowLang.label_es : kRowLang.label_en);
     }
 
-    /* Action Buttons (Save / Resume / Exit to PS5 Home) */
-    const float ay = p1.y - 134.0f * s;
-    const float ah = 48.0f * s;
-    const float aw = (rx1 - rx0 - 24.0f * s) / 3.0f;
-    const char *act_es[3] = {"Guardar ajustes", "Continuar (O)", "Salir a PS5 Home"};
-    const char *act_en[3] = {"Save Settings", "Resume (O)", "Exit to PS5 Home"};
-    for (int i = 0; i < 3; ++i) {
-        int idx = opt_n + i;
-        int foc = (idx == g_focus);
-        float ax = rx0 + (float)i * (aw + 12.0f * s);
-        ImVec2 a0(ax, ay), a1(ax + aw, ay + ah);
-        ImU32 bg = foc ? (i == 2 ? IM_COL32(138, 36, 36, 240) : COL_ROW_ACTIVE) : COL_ROW_IDLE;
-        dl->AddRectFilled(a0, a1, bg, 8.0f * s);
-        dl->AddRect(a0, a1, foc ? COL_GOLD_GLOW : COL_GOLD_DIM, 8.0f * s, 0, foc ? 2.2f * s : 1.0f * s);
-        const char *al = es ? act_es[i] : act_en[i];
-        ImVec2 asz = g_font_main->CalcTextSizeA(20.5f * s, FLT_MAX, 0.0f, al);
-        dl->AddText(g_font_main, 20.5f * s, ImVec2(ax + (aw - asz.x) * 0.5f, ay + (ah - asz.y) * 0.5f),
-                    foc ? COL_GOLD_GLOW : COL_IVORY, al);
-        if (foc) {
-            if (i == 0) focus_desc = es ? "Guarda los ajustes actuales en el almacenamiento de PS5."
-                                        : "Saves current settings to PS5 storage.";
-            else if (i == 1) focus_desc = es ? "Cierra este menu y regresa inmediatamente al juego."
-                                             : "Closes this menu and returns immediately to gameplay.";
-            else focus_desc = es ? "Guarda ajustes y sale limpiamente al menu principal de PS5 (sin CE-108255-1)."
-                                 : "Saves settings and returns cleanly to the PS5 Home Screen.";
-        }
+    /* CONTROLLER & MOTION */
+    draw_section(es ? "CONTROL Y MOVIMIENTO" : "CONTROLLER & MOTION");
+    {
+        int i = find_choice_idx(kRowRumble);
+        draw_combo(ROW_RUMBLE, es ? kRowRumble.disp_es[i] : kRowRumble.disp_en[i],
+                   es ? kRowRumble.label_es : kRowRumble.label_en);
+    }
+    {
+        int i = find_choice_idx(kRowMotion);
+        draw_combo(ROW_MOTION, es ? kRowMotion.disp_es[i] : kRowMotion.disp_en[i],
+                   es ? kRowMotion.label_es : kRowMotion.label_en);
     }
 
-    /* Description / Save status strip */
+    /* FPS HUD */
+    draw_section(es ? "HUD DE FPS" : "FPS HUD");
+    {
+        int pm = g_perf_mode.load(std::memory_order_relaxed) % 3;
+        static const char *const kHudEs[3] = {"Desactivado", "Compacto (Píldora)", "Detallado (Gráfica + DMEM)"};
+        static const char *const kHudEn[3] = {"Off", "Compact Pill", "Detailed (Graph + DMEM)"};
+        draw_combo(ROW_HUD_MODE, es ? kHudEs[pm] : kHudEn[pm],
+                   es ? "Modo HUD (L3+R3)" : "HUD Mode (L3+R3)");
+    }
+
+    /* SYSTEM */
+    draw_section(es ? "SISTEMA" : "SYSTEM");
+    draw_button(ROW_RESTORE, es ? "Restaurar Defaults (4K FSR)" : "Restore Defaults (4K FSR)", 0);
+    draw_button(ROW_RESUME,  es ? "Continuar Juego" : "Resume Game", 0);
+    draw_button(ROW_EXIT,    es ? "Salir a PS5 Home" : "Exit to PS5 Home", 1);
+
+    /* Status note (when saving or restart required) */
     uint64_t now = plat_now_ns();
     if (now < g_save_banner_until_ns) {
         const char *msg = g_save_ok_flag
                               ? (es ? "Ajustes guardados en PS5" : "Settings saved on PS5")
                               : (es ? "Error al guardar ajustes" : "Failed to save settings");
-        dl->AddText(g_font_main, 19.0f * s, ImVec2(rx0, p1.y - 74.0f * s),
+        dl->AddText(g_font_main, 16.0f * s, ImVec2(x0, p1.y - 58.0f * s),
                     g_save_ok_flag ? COL_JADE_BRIGHT : COL_CRIT_RED, msg);
     } else if (g_restart_needed) {
-        dl->AddText(g_font_main, 19.0f * s, ImVec2(rx0, p1.y - 74.0f * s), COL_WARN_AMBER,
-                    es ? "Nota: Algunos cambios (resolucion/HDR/idioma) se aplican al reiniciar."
-                       : "Note: Some changes (resolution/HDR/language) apply on restart.");
-    } else if (focus_desc && *focus_desc) {
-        dl->AddText(g_font_main, 18.5f * s, ImVec2(rx0, p1.y - 74.0f * s), COL_SAGE_MUTED, focus_desc);
+        dl->AddText(g_font_main, 15.5f * s, ImVec2(x0, p1.y - 58.0f * s), COL_WARN_AMBER,
+                    es ? "Los cambios de resolución / HDR / idioma aplican al reiniciar."
+                       : "Resolution / HDR / language changes apply on restart.");
     }
 
-    /* Footer DualSense hints */
-    dl->AddLine(ImVec2(rx0, p1.y - 42.0f * s), ImVec2(rx1, p1.y - 42.0f * s), COL_GOLD_DIM, 1.0f * s);
-    dl->AddText(g_font_main, 17.5f * s, ImVec2(rx0, p1.y - 32.0f * s), COL_GOLD,
-                es ? "L1 / R1: Pestana    D-Pad: Navegar    X: Seleccionar    O: Cerrar    L3 + R3: FPS HUD"
-                   : "L1 / R1: Tab    D-Pad: Navigate    X: Select    O: Close    L3 + R3: FPS HUD");
+    /* Compact footer */
+    dl->AddLine(ImVec2(x0, p1.y - 34.0f * s), ImVec2(x1, p1.y - 34.0f * s),
+                IM_COL32(158, 132, 68, 95), 1.0f * s);
+    dl->AddText(g_font_main, 15.5f * s, ImVec2(x0, p1.y - 25.0f * s), COL_SAGE_MUTED,
+                es ? "Touchpad+Options: Menú  |  D-Pad: Nav  |  X: Seleccionar  |  O: Cerrar"
+                   : "Touchpad+Options: Menu  |  D-Pad: Nav  |  X: Select  |  O: Close");
 }
 
 /* ---- Discrete 4.5 s Startup Toast (bottom-right, auto-fades out) ---- */
