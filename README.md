@@ -19,7 +19,7 @@ Native PlayStation 5 (Fat / Slim, Mesa RADV NAVI21 Vulkan 1.4, `VK_KHR_display`)
 
 ## Verified Hardware Status (Real PS5 Fat/Slim · RADV NAVI21)
 
-- **Performance (`1920x1080`, `upscaler = fsr1`):** Runs at **60 FPS** in menus, 1080p VP9 cinematics, and 3D gameplay (with 16 KiB hardware write-watch & zero-copy UMA). In heavy Musou battles with large enemy hordes, framerate can dip to **~35–50 FPS** and recovers cleanly back to **60 FPS**.
+- **Performance (`1440p Native` & `1440p → 4K FSR 1`, `upscaler = fsr`, Frame Gen OFF):** Runs at **60 FPS** in menus, 1080p VP9 cinematics, and standard/mid combat (**`57.7 FPS` mean / `58.7–60.2 FPS` normal–mid combat, `0 FATALs`**) thanks to the dedicated async FIFO `vk_submit_thread`, lock-free `fast_slots[]` texture slot-token mirror, `samp_gen` & `feedback_scan` optimizations, 16 KiB hardware write-watch, and zero-copy UMA. Brief dips only occur on extreme 2,200+ draw peaks.
 - **PS5 Stability Hardening:** Includes **677** Switch 2 ARMv8.1 LSE spin-wait / spinlock `rt_spin_gate` patches across `main`, `subsdk0`, and `sdk` (eliminating cooperative scheduling deadlocks), unified PS5 DMEM VRAM pressure eviction, automatic `ps5_heap_trim()` reclamation, and background Zstd NVN command-copy packing (~8× compression).
 - **Native PlayStation DualSense Button Prompts (`mods/`):** Non-destructive RomFS overlay generated locally from your own RomFS — replaces `A/B/X/Y/L/R/ZL/ZR/+/-` across UI menus, tutorials, and 44 combat combo diamond glyphs with crisp **`✕ ○ □ △ L1 R1 L2 R2 Options Touchpad`** icons.
 - **Offline `shader-cache.pack` (`TKSPACK1`):** Automatically generated during Build! Scans all **363 KTGL `_S2G7000` RomFS shader bundles** (`1,537` stages) **+ `161` embedded `exefs/main` shaders** (`1,698` unique NVN2 stages), lowers Ampere → Maxwell, applies the metadata-only **`docs/hwai_shader_variants.tsv`** table (**463** verified non-default texture/attribute/compute variants, zero copyrighted bytecode), and pre-translates them on your PC using exact PS5 RADV Vulkan capabilities.
@@ -128,7 +128,7 @@ python3 -m builder.cli --help
 1. **Connect to PS5 (Startup Modal):** Enter your PS5 IP (port `2121`), click **Connect Now**, and pick your target storage (**`/mnt/ext1` M.2 NVMe** recommended for the 43 GiB RomFS; `/data` also works if you have ≥ 55 GiB free). You can also click **Continue Offline** to build locally.
 2. **Tab 1 — Build & Shaders:**
    - Select your **decrypted** `196608` game folder (`exefs/` + `romfs/`).
-   - Keep **`1920x1080` @ `60 Hz`** (recommended for PS5 Fat/Slim).
+   - Choose **`2560x1440` @ `60 Hz`** (native 1440p) or **`--res 2560x1440 --window-size 3840x2160`** with `upscaler = fsr` for **`1440p → 4K` FSR 1 (`EASU + RCAS`) @ 60 FPS** (Frame Gen OFF).
    - Keep **Offline Shader Pack (`shader-cache.pack`)** enabled — during Build, the Builder automatically compiles `totk_xlate` + `ps5_shader_prep`, scans all 6,086 KTGL `_S2G7000` RomFS shader bundles (`root.rdb` + `system.rdb`) + `161` embedded `exefs/main` shaders (`101,386` NVN2 stages), applies `docs/hwai_shader_variants.tsv`, and pre-translates them offline for PS5 RADV.
    - Check **All-in-One UFS2 `.ffpkg` (ShadowMountPlus)** (recommended) or leave unchecked for direct loose-folder FTP deployment.
 3. **Tab 2 — PS5 Layout & Art (Mandatory):**
@@ -183,8 +183,8 @@ Every shared `.tsv` contribution directly improves offline shader coverage and e
 
 ## Troubleshooting
 
-- **Why is `1920x1080` recommended on PS5 Fat/Slim?**
-  The game's NVN2 pools reserve ~5 GiB and 3D scenes allocate ~2.5 GiB more; at `1080p`, ~2.2–2.5 GiB of DMEM remains free and gameplay runs smoothly at 60 FPS (dipping to ~40 FPS in heavy enemy hordes before recovering to 60 FPS).
+- **What resolution is recommended on PS5 Fat/Slim?**
+  **`2560x1440` native** or **`1440p → 4K` via built-in FSR 1** (`window_size = 3840x2160`, `output_res = 2560x1440`, `scene_res = 2560x1440`, **`upscaler = fsr`**, `sharpness = 80`, `frame_gen = off`, `fps_limit = 60`). Note: `upscaler` must be `fsr` (not `fsr1`) to engage `vk_fsr.c`. With the async FIFO `vk_submit_thread` and lock-free texture descriptor cache, combat averages **`57.7 FPS`** (`58.7–60.2 FPS` in normal/mid fights) with `0 FATALs`.
 - **Where are runtime logs stored?**
   At `<storage>/hwai-ps5/logs/totk.log` and `<storage>/hwai-ps5/logs/port_ps5.log` (`/data/hwai-ps5/logs/` in `.ffpkg` mode).
 
