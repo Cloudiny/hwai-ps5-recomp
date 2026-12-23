@@ -239,7 +239,10 @@ uint64_t gfx_replayed_submits(void) {
     return v;
 }
 
+extern void port_ps5_pin_replay_ccx_once(void) __attribute__((weak));
+
 static uint64_t submit_sync(const uint64_t *handles, int n, uint64_t submitted_ticks) {
+    if (port_ps5_pin_replay_ccx_once) port_ps5_pin_replay_ccx_once();
     vk_sync_start();
     vk_present_drain();
     vk_texture_new_submit();

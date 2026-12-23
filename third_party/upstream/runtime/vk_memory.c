@@ -894,6 +894,83 @@ int vk_mem_changed_snap(uint64_t addr, uint64_t size, uint32_t since, uint32_t e
     return untracked ? -1 : changed;
 }
 
+uint64_t vk_mem_hash_slice(const void *ptr, uint64_t size) {
+    const uint8_t *p = (const uint8_t *)ptr;
+    uint64_t h0 = 0x9e3779b97f4a7c15ULL ^ size;
+    uint64_t h1 = 0xbf58476d1ce4e5b9ULL ^ (size * 0x94d049bb133111ebULL);
+    uint64_t i = 0;
+    while (i + 32 <= size) {
+        uint64_t a, b, c, d;
+        memcpy(&a, p + i, 8);
+        memcpy(&b, p + i + 8, 8);
+        memcpy(&c, p + i + 16, 8);
+        memcpy(&d, p + i + 24, 8);
+        h0 = (h0 ^ a) * 0xbf58476d1ce4e5b9ULL + c;
+        h1 = (h1 ^ b) * 0x94d049bb133111ebULL + d;
+        i += 32;
+    }
+    while (i + 8 <= size) {
+        uint64_t a;
+        memcpy(&a, p + i, 8);
+        h0 = (h0 ^ a) * 0xbf58476d1ce4e5b9ULL;
+        h1 = (h1 + a) * 0x94d049bb133111ebULL;
+        i += 8;
+    }
+    while (i < size) {
+        h0 = (h0 ^ p[i]) * 0xbf58476d1ce4e5b9ULL;
+        h1 = (h1 + p[i]) * 0x94d049bb133111ebULL;
+        i++;
+    }
+    uint64_t h = h0 ^ (h1 * 0x94d049bb133111ebULL);
+    h ^= h >> 30; h *= 0xbf58476d1ce4e5b9ULL; h ^= h >> 27;
+    return h;
+}
+
+int vk_mem_changed_snap_pages(uint64_t addr, uint64_t size, uint32_t since, uint32_t epoch, uint32_t *now,
+                              const uint64_t *page_hashes, uint32_t n_page_hashes, const void *mem) {
+    if (!size) { *now = since; return 0; }
+    uint64_t lo = addr & ~0xfffull, hi = (addr + size + 0xfff) & ~0xfffull;
+    uint64_t r0 = lo >> SNAP_SHIFT, r1 = (hi - 1) >> SNAP_SHIFT;
+    if (!epoch || r1 >= SNAP_REGIONS) return vk_mem_changed(addr, size, since, now);
+    int excl = 0;
+    plat_mutex_lock_shared(&gen_lock);
+    for (uint64_t r = r0; r <= r1; r++)
+        if (snap_at[r] != epoch) { excl = 1; break; }
+    if (excl) {
+        plat_mutex_unlock_shared(&gen_lock);
+        plat_mutex_lock(&gen_lock);
+        n_snap_calls += snap_regions(r0, r1, epoch);
+    }
+    int untracked = 0, changed = 0;
+    for (uint64_t r = r0; r <= r1; r++) untracked |= snap_untracked[r];
+    for (uint64_t r = r0; !untracked && r <= r1 && !changed; r++) {
+        if (reg_max[r] <= since) continue;
+        uint64_t a = r << REG_SHIFT > lo ? r << REG_SHIFT : lo, b = (r + 1) << REG_SHIFT < hi ? (r + 1) << REG_SHIFT : hi;
+        for (; a < b && !changed; a += 1ull << GEN_PAGE_SHIFT) {
+            uint32_t *s = gen_slot(a, 0);
+            if (s && *s > since) {
+                if (page_hashes && mem) {
+                    uint32_t pg = (uint32_t)((a - lo) >> 12);
+                    if (pg < n_page_hashes) {
+                        uint64_t p0 = (a > addr) ? a : addr;
+                        uint64_t p1 = (a + 4096ULL < addr + size) ? (a + 4096ULL) : (addr + size);
+                        if (vk_mem_hash_slice((const uint8_t *)mem + (p0 - addr), p1 - p0) == page_hashes[pg]) {
+                            continue;
+                        }
+                    }
+                }
+                changed = 1;
+            }
+        }
+    }
+    *now = gen_now;
+    __atomic_add_fetch(&n_snap_checks, 1, __ATOMIC_RELAXED);
+    if (untracked) __atomic_add_fetch(&n_snap_untracked, 1, __ATOMIC_RELAXED);
+    if (excl) plat_mutex_unlock(&gen_lock);
+    else plat_mutex_unlock_shared(&gen_lock);
+    return untracked ? -1 : changed;
+}
+
 void vk_mem_snap_stats(uint64_t *checks, uint64_t *calls, uint64_t *untracked) {
     *checks = __atomic_exchange_n(&n_snap_checks, 0, __ATOMIC_RELAXED);
     *calls = __atomic_exchange_n(&n_snap_calls, 0, __ATOMIC_RELAXED);

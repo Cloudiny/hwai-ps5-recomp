@@ -17,16 +17,23 @@
 #include "vk.h"
 #include "platform/platform.h"
 
-#define RING_WORDS (1u << 21)   // 16 MiB: a part of a submission is ~1-2 MiB of packets in the town
-static uint64_t ring[RING_WORDS];
-static volatile uint64_t head, tail;   // words published by the producer / consumed by the recorder
-static volatile int32_t sleeping;         // the recorder waits for wake_ev
-static PlatEvent wake_ev;              // auto-reset
-static uint64_t put_h;                 // producer: words written (published up to head)
-static VkCommandBuffer rec_cb;         // the part being recorded (set while the recorder is idle)
-static int rec_live;                   // producer: rec_begin started the recorder for rec_cb
-static PlatThread *rec_thread;
-static int rec_prio;                   // the submitting thread's priority, which the recorder takes
+#define RING_WORDS (1u << 19)   // 4 MiB per worker x 3 workers = 12 MiB total
+
+typedef struct {
+    uint64_t *ring;
+    volatile uint64_t head, tail;
+    volatile int32_t sleeping;
+    PlatEvent wake_ev;
+    uint64_t put_h;
+    VkCommandBuffer rec_cb;
+    int rec_live;
+    PlatThread *thread;
+} RecWorker;
+
+static RecWorker RW[REC_MAX_WORKERS];
+static int rec_nworkers = 0;
+static int cur_w = 0;
+static int rec_prio;                   // the submitting thread's priority, which the recorders take
 static uint64_t rec_spin_ns;           // TOTK_REC_SPIN_US (rec_main); 0: 4096 pauses
 
 // Producer statistics, logged by rec_stats_log.
@@ -48,154 +55,178 @@ static uint64_t now_ns(void) { return plat_now_ns(); }
 
 // ---- consumer
 
-static void exec_packet(uint32_t op, void *p);
+static void exec_packet(VkCommandBuffer cb, uint32_t op, void *p);
 
 static void rec_main(void *arg) {
-    (void)arg;
+    RecWorker *rw = (RecWorker *)arg;
     plat_thread_priority(rec_prio);
     uint64_t t = 0;
     for (;;) {
-        uint64_t h = __atomic_load_n(&head, __ATOMIC_ACQUIRE);
+        uint64_t h = __atomic_load_n(&rw->head, __ATOMIC_ACQUIRE);
         if (t == h) {
-            // Poll for the next packets before sleeping. TOTK_REC_SPIN_US times the poll, because a pause takes
-            // 8-150 cycles depending on the CPU: 4096 of them are ~140 us on a Coffee Lake i7 and a few us on Zen 4.
-            // 0 (or fewer than 6 logical processors) keeps 4096 pauses. Ported from totk-pc-recomp 2d92565.
             if (rec_spin_ns) {
                 uint64_t t0 = now_ns();
                 for (unsigned i = 1; t == h; i++) {
                     _mm_pause();
-                    h = __atomic_load_n(&head, __ATOMIC_ACQUIRE);
+                    h = __atomic_load_n(&rw->head, __ATOMIC_ACQUIRE);
                     if (!(i & 31) && now_ns() - t0 >= rec_spin_ns) break;
                 }
             } else {
-                for (int i = 0; i < 4096 && t == h; i++) _mm_pause(), h = __atomic_load_n(&head, __ATOMIC_ACQUIRE);
+                for (int i = 0; i < 4096 && t == h; i++) _mm_pause(), h = __atomic_load_n(&rw->head, __ATOMIC_ACQUIRE);
             }
             if (t == h) {
-                __atomic_store_n(&sleeping, 1, __ATOMIC_SEQ_CST);
-                h = __atomic_load_n(&head, __ATOMIC_SEQ_CST);
-                if (t == h) plat_event_wait_ns(&wake_ev, 2000000);   // a missed wake costs at most 2 ms
-                __atomic_store_n(&sleeping, 0, __ATOMIC_RELAXED);
+                __atomic_store_n(&rw->sleeping, 1, __ATOMIC_SEQ_CST);
+                h = __atomic_load_n(&rw->head, __ATOMIC_SEQ_CST);
+                if (t == h) plat_event_wait_ns(&rw->wake_ev, 2000000);   // a missed wake costs at most 2 ms
+                __atomic_store_n(&rw->sleeping, 0, __ATOMIC_RELAXED);
                 continue;
             }
         }
+        VkCommandBuffer cb = rw->rec_cb;
         for (int k = 0; t != h; k++) {
-            uint64_t w = ring[t % RING_WORDS];
+            uint64_t w = rw->ring[t % RING_WORDS];
             uint32_t op = (uint32_t)(w & 0xffff), n = (uint32_t)(w >> 32);
-            if (op != R_PAD) exec_packet(op, &ring[t % RING_WORDS + 1]);
+            if (op != R_PAD) exec_packet(cb, op, &rw->ring[t % RING_WORDS + 1]);
             t += n;
-            if ((k & 63) == 63) __atomic_store_n(&tail, t, __ATOMIC_RELEASE);
+            if ((k & 63) == 63) __atomic_store_n(&rw->tail, t, __ATOMIC_RELEASE);
         }
-        __atomic_store_n(&tail, t, __ATOMIC_RELEASE);
+        __atomic_store_n(&rw->tail, t, __ATOMIC_RELEASE);
     }
     return;
 }
 
 // ---- producer
 
-static void wake(void) {
+static void wake_w(RecWorker *rw) {
     __atomic_thread_fence(__ATOMIC_SEQ_CST);
-    if (__atomic_load_n(&sleeping, __ATOMIC_RELAXED)) plat_event_set(&wake_ev);
+    if (__atomic_load_n(&rw->sleeping, __ATOMIC_RELAXED)) plat_event_set(&rw->wake_ev);
 }
 
-static void wait_space(uint64_t need) {
-    if (put_h + need - __atomic_load_n(&tail, __ATOMIC_ACQUIRE) <= RING_WORDS) return;
+static void wait_space(RecWorker *rw, uint64_t need) {
+    if (rw->put_h + need - __atomic_load_n(&rw->tail, __ATOMIC_ACQUIRE) <= RING_WORDS) return;
     RS_.full_waits++;
-    __atomic_store_n(&head, put_h, __ATOMIC_RELEASE);
-    wake();
-    while (put_h + need - __atomic_load_n(&tail, __ATOMIC_ACQUIRE) > RING_WORDS) _mm_pause();
+    __atomic_store_n(&rw->head, rw->put_h, __ATOMIC_RELEASE);
+    wake_w(rw);
+    while (rw->put_h + need - __atomic_load_n(&rw->tail, __ATOMIC_ACQUIRE) > RING_WORDS) _mm_pause();
 }
 
 // Room for a packet of bytes of arguments; the caller fills it and calls pub().
 static void *put(uint32_t op, size_t bytes) {
-    uint64_t n = 1 + (bytes + 7) / 8, pos = put_h % RING_WORDS;
+    RecWorker *rw = &RW[cur_w];
+    uint64_t n = 1 + (bytes + 7) / 8, pos = rw->put_h % RING_WORDS;
     if (n > RING_WORDS / 4) rt_fatal("vk_rec: a packet of %llu bytes", (unsigned long long)bytes);
     if (pos + n > RING_WORDS) {
         uint64_t pad = RING_WORDS - pos;
-        wait_space(pad);
-        ring[pos] = (uint64_t)R_PAD | pad << 32;
-        put_h += pad, pos = 0;
+        wait_space(rw, pad);
+        rw->ring[pos] = (uint64_t)R_PAD | pad << 32;
+        rw->put_h += pad, pos = 0;
     }
-    wait_space(n);
-    ring[pos] = (uint64_t)op | n << 32;
-    put_h += n;
+    wait_space(rw, n);
+    rw->ring[pos] = (uint64_t)op | n << 32;
+    rw->put_h += n;
     RS_.packets++, RS_.words += n;
-    return &ring[pos + 1];
+    return &rw->ring[pos + 1];
 }
 
 static void pub(void) {
-    __atomic_store_n(&head, put_h, __ATOMIC_RELEASE);
-    if (__atomic_load_n(&sleeping, __ATOMIC_RELAXED)) plat_event_set(&wake_ev);
+    RecWorker *rw = &RW[cur_w];
+    __atomic_store_n(&rw->head, rw->put_h, __ATOMIC_RELEASE);
+    if (__atomic_load_n(&rw->sleeping, __ATOMIC_RELAXED)) plat_event_set(&rw->wake_ev);
 }
 
-void rec_drain(void) {
-    if (!rec_thread || __atomic_load_n(&tail, __ATOMIC_ACQUIRE) == put_h) return;
+void rec_drain_worker(int w) {
+    if (w < 0 || w >= rec_nworkers) return;
+    RecWorker *rw = &RW[w];
+    if (!rw->thread || __atomic_load_n(&rw->tail, __ATOMIC_ACQUIRE) == rw->put_h) return;
     uint64_t t0 = now_ns();
-    __atomic_store_n(&head, put_h, __ATOMIC_RELEASE);
-    wake();
-    for (int i = 0; __atomic_load_n(&tail, __ATOMIC_ACQUIRE) != put_h; i++)
+    __atomic_store_n(&rw->head, rw->put_h, __ATOMIC_RELEASE);
+    wake_w(rw);
+    for (int i = 0; __atomic_load_n(&rw->tail, __ATOMIC_ACQUIRE) != rw->put_h; i++)
         if (i < 20000) _mm_pause();
         else plat_yield();
     RS_.drains++, RS_.drain_ns += now_ns() - t0;
 }
 
-void rec_begin(VkCommandBuffer cb) {
+void rec_drain(void) {
+    rec_drain_worker(cur_w);
+}
+
+void rec_drain_all(void) {
+    for (int w = 0; w < rec_nworkers; w++) rec_drain_worker(w);
+}
+
+static void rec_init_once(void) {
     static int mode = -1;
-    if (mode < 0) {
-        // Default on for every GPU. AMD drivers once lost the device with the recorder (issues #5 and #40); after
-        // vk_mem_note_recording kept objects alive until their submission completed and the recorder began ending
-        // its own parts (rec_end_cb), RDNA 1 and 2 cards ran with it on and off without a loss or a white scene.
-        // Discrete RDNA 3 still loses the device with it: an RX 7800 XT (driver 26.10.1, LLPC) lost it within seconds
-        // of the window taking focus on every run with the recorder on, and ran with it off. The default is off
-        // there only; RDNA 4 (RX 9070) runs with it and gains from it. TOTK_VK_RECORDER=1 still forces it on.
-        mode = rt_knob("VK_RECORDER", vk_caps.amd_rdna3 ? "0" : "1");
-        const char *forced = cfg_get("TOTK_VK_RECORDER");
-        if (!mode && vk_caps.amd_rdna3 && !(forced && *forced))
-            rt_log("vk_rec: recorder thread off by default on AMD RDNA 3; TOTK_VK_RECORDER=1 forces it");
-        if (mode) {
-            plat_event_init(&wake_ev, 0, 0);
-            rec_prio = plat_thread_priority_get();
-            int spin_us = cfg_int("TOTK_REC_SPIN_US");
-            rec_spin_ns = spin_us > 0 && plat_cpu_usable() >= 6 ? (uint64_t)spin_us * 1000 : 0;
-            rec_thread = plat_thread_new(rec_main, NULL, "vk recorder");
-            if (!rec_thread) {
-                rt_log("vk_rec: no recorder thread: the replay makes its Vulkan calls itself");
-                mode = 0;
-            } else {
-                rt_log("vk_rec: the replay's Vulkan commands are made by a recorder thread%s",
-                       mode == 2 ? " in the B blocks (TOTK_AB)" : "");
-                if (rec_spin_ns)
-                    rt_log("vk_rec: the recorder polls %llu us before it sleeps (TOTK_REC_SPIN_US)",
-                           (unsigned long long)(rec_spin_ns / 1000));
-            }
+    if (mode >= 0) return;
+    mode = rt_knob("VK_RECORDER", vk_caps.amd_rdna3 ? "0" : "1");
+    const char *forced = cfg_get("TOTK_VK_RECORDER");
+    if (!mode && vk_caps.amd_rdna3 && !(forced && *forced))
+        rt_log("vk_rec: recorder thread off by default on AMD RDNA 3; TOTK_VK_RECORDER=1 forces it");
+    if (!mode) return;
+    int want = (plat_cpu_usable() >= 8) ? REC_MAX_WORKERS : 1;
+    rec_prio = plat_thread_priority_get();
+    int spin_us = cfg_int("TOTK_REC_SPIN_US");
+    rec_spin_ns = spin_us > 0 && plat_cpu_usable() >= 6 ? (uint64_t)spin_us * 1000 : 0;
+    for (int w = 0; w < want; w++) {
+        RW[w].ring = malloc((size_t)RING_WORDS * sizeof(uint64_t));
+        if (!RW[w].ring) break;
+        plat_event_init(&RW[w].wake_ev, 0, 0);
+        RW[w].thread = plat_thread_new(rec_main, &RW[w], "vk recorder");
+        if (!RW[w].thread) {
+            free(RW[w].ring);
+            RW[w].ring = NULL;
+            break;
         }
+        rec_nworkers++;
     }
+    if (!rec_nworkers) {
+        rt_log("vk_rec: no recorder thread: the replay makes its Vulkan calls itself");
+    } else {
+        rt_log("vk_rec: %d parallel recorder thread(s) active%s", rec_nworkers,
+               mode == 2 ? " in the B blocks (TOTK_AB)" : "");
+        if (rec_spin_ns)
+            rt_log("vk_rec: the recorder polls %llu us before it sleeps (TOTK_REC_SPIN_US)",
+                   (unsigned long long)(rec_spin_ns / 1000));
+    }
+}
+
+int rec_worker_count(void) {
+    rec_init_once();
+    return rec_nworkers > 0 ? rec_nworkers : 1;
+}
+
+void rec_begin_worker(int w, VkCommandBuffer cb) {
+    rec_init_once();
     RS_.parts++;
-    if (!RT_KNOB_ON(mode)) return;
+    if (!rec_nworkers) return;
+    if (w < 0 || w >= rec_nworkers) w = 0;
+    rec_drain_worker(w);
+    cur_w = w;
     RS_.parts_on++;
-    rec_cb = cb;   // the recorder is idle: rec_end drained it
-    rec_live = 1;
+    RW[w].rec_cb = cb;
+    RW[w].rec_live = 1;
+}
+
+void rec_begin(VkCommandBuffer cb) {
+    rec_begin_worker(0, cb);
 }
 
 void rec_end(void) {
-    if (!rec_live) return;
-    rec_drain();
-    rec_live = 0;
+    if (!rec_nworkers || !RW[cur_w].rec_live) return;
+    rec_drain_worker(cur_w);
+    RW[cur_w].rec_live = 0;
 }
 
-// TOTK_REC_END (default 1): the thread that recorded the part also ends it, after the breadcrumb crumb (kind 0: none)
-// that vk_sync.c writes at the end of a submission. On an RX 6700 XT (driver 26.10.1, issue #5) parts the recorder
-// recorded and the submitting thread ended broke when a submission was split (vk_sync.c vk_sync_split): the GPU hung
-// or the scene turned green, then white. The handoff in rec_drain orders the two threads, so Vulkan allows the old
-// split; the driver did not cope with it. TOTK_REC_END=0 brings the old split back.
 typedef struct { int kind; uint64_t n; } A_EndCb;
-int rec_end_cb(VkCommandBuffer cb, int crumb, uint64_t n) {
+
+int rec_end_cb_async(VkCommandBuffer cb, int crumb, uint64_t n) {
     static int mode = -1;
     if (mode < 0) {
         mode = rt_knob("REC_END", "1");
         rt_log("vk_rec: a part the recorder records is ended by %s (TOTK_REC_END=%d)",
                mode ? "the recorder" : "the submitting thread", mode);
     }
-    if (!rec_live || cb != rec_cb || !mode) {
+    if (!rec_nworkers || !RW[cur_w].rec_live || cb != RW[cur_w].rec_cb || !mode) {
         rec_end();
         if (crumb) vk_crumb(cb, crumb, n);
         return 0;
@@ -203,9 +234,14 @@ int rec_end_cb(VkCommandBuffer cb, int crumb, uint64_t n) {
     A_EndCb *a = put(R_EndCb, sizeof *a);
     *a = (A_EndCb){crumb, n};
     pub();
-    rec_drain();
-    rec_live = 0;
+    RW[cur_w].rec_live = 0;
     return 1;
+}
+
+int rec_end_cb(VkCommandBuffer cb, int crumb, uint64_t n) {
+    int ok = rec_end_cb_async(cb, crumb, n);
+    if (ok) rec_drain_worker(cur_w);
+    return ok;
 }
 
 void rec_stats_log(void) {
@@ -218,7 +254,7 @@ void rec_stats_log(void) {
     memset(&RS_, 0, sizeof RS_);
 }
 
-#define OWNED(cb) (rec_live && (cb) == rec_cb)
+#define OWNED(cb) (rec_nworkers > 0 && RW[cur_w].rec_live && (cb) == RW[cur_w].rec_cb)
 // A call the ring takes no packet for: everything queued first, then the call here.
 #define FALLBACK() (rec_drain(), RS_.fallbacks++)
 
@@ -592,8 +628,7 @@ TARGET_CMD(rec_write_mask, R_WriteMask, PFN_vkCmdSetColorWriteMaskEXT, VkColorCo
 
 // ---- the recorder's side
 
-static void exec_packet(uint32_t op, void *p) {
-    VkCommandBuffer cb = rec_cb;
+static void exec_packet(VkCommandBuffer cb, uint32_t op, void *p) {
     switch (op) {
 #define F(name, ...) case R_##name: { A_##name *a = p; vkCmd##name(cb, __VA_ARGS__); break; }
     F(BeginQuery, a->p, a->q, a->f)

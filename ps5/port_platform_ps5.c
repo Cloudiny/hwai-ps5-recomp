@@ -236,8 +236,59 @@ static int g_phys_core_count = 0;
 static uint64_t g_cpu_all = 0;
 static uint64_t g_cpu_first = 0;
 static uint32_t g_cpu_usable = 0;
+static uint64_t g_ccx_replay_mask = 0;
+static uint64_t g_ccx_bg_mask = 0;
+static int g_ccx_replay_l3 = -1;
+static int g_ccx_bg_l3 = -1;
+static int g_ccx_replay_cores = 0;
+static int g_ccx_bg_cores = 0;
+static volatile int g_ccx_pin_enabled = 1;
+static volatile int g_lock_wake_one = 1;
+static volatile int g_lock_cfg_frozen = 0;
 static int g_base_prio = 700;
 static volatile int32_t g_topo_state = 0;
+
+static int ps5_ascii_strieq(const char *a, const char *b) {
+    while (*a && *b) {
+        unsigned char ca = (unsigned char)*a++;
+        unsigned char cb = (unsigned char)*b++;
+        if (ca >= 'A' && ca <= 'Z') ca = (unsigned char)(ca + ('a' - 'A'));
+        if (cb >= 'A' && cb <= 'Z') cb = (unsigned char)(cb + ('a' - 'A'));
+        if (ca != cb) return 0;
+    }
+    return (*a == '\0' && *b == '\0') ? 1 : 0;
+}
+
+static int ps5_parse_bool_flag(const char *v, int default_val) {
+    if (!v || !*v) {
+        return default_val;
+    }
+    if (strcmp(v, "1") == 0 || ps5_ascii_strieq(v, "true") ||
+        ps5_ascii_strieq(v, "yes") || ps5_ascii_strieq(v, "on")) {
+        return 1;
+    }
+    if (strcmp(v, "0") == 0 || ps5_ascii_strieq(v, "false") ||
+        ps5_ascii_strieq(v, "no") || ps5_ascii_strieq(v, "off")) {
+        return 0;
+    }
+    return default_val;
+}
+
+/* Freeze wake-one RW lock mode and Tier-2 CCX pinning before ANY secondary thread starts
+ * so wake_one can never flip mid-flight and strand _umtx_op sleepers. */
+static void ps5_configure_lock_and_ccx_once(void) {
+    if (__atomic_exchange_n(&g_lock_cfg_frozen, 1, __ATOMIC_ACQ_REL) != 0) {
+        return;
+    }
+    int wake_one = ps5_parse_bool_flag(getenv(PORT_ENV_PREFIX "_PS5_LOCK_WAKE_ONE"), 1);
+    int ccx_pin = ps5_parse_bool_flag(getenv(PORT_ENV_PREFIX "_PS5_CCX_PIN"), 1);
+    __atomic_store_n(&g_lock_wake_one, wake_one, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_ccx_pin_enabled, ccx_pin, __ATOMIC_RELEASE);
+
+    char msg[128];
+    snprintf(msg, sizeof(msg), "[" PORT_DATA_SLUG "] lock wake_one=%d ccx_pin=%d\n", wake_one, ccx_pin);
+    port_ps5_klog(msg);
+}
 
 static void ps5_probe_topology_once(void) {
     if (__builtin_expect(__atomic_load_n(&g_topo_state, __ATOMIC_ACQUIRE) == 2, 1)) {
@@ -322,6 +373,73 @@ static void ps5_probe_topology_once(void) {
             g_phys_core_count++;
             g_cpu_first |= (1ULL << i);
         }
+    }
+
+    /* Tier-2 Zen 2 CCX topology split: group physical cores by shared L3 cache ID so
+     * parallel Vulkan replay/recorder/completion share the larger 4-core L3 CCX while
+     * background pipeline/ASTC/trim/movie workers stay on the secondary 3-core CCX. */
+    int l3_ids[8];
+    int l3_cores[8];
+    uint64_t l3_masks[8];
+    int nl3 = 0;
+    for (int k = 0; k < g_phys_core_count; ++k) {
+        int id = g_phys_cores[k].l3;
+        int idx = -1;
+        for (int j = 0; j < nl3; ++j) {
+            if (l3_ids[j] == id) {
+                idx = j;
+                break;
+            }
+        }
+        if (idx < 0 && nl3 < 8) {
+            idx = nl3++;
+            l3_ids[idx] = id;
+            l3_cores[idx] = 0;
+            l3_masks[idx] = 0ULL;
+        }
+        if (idx >= 0) {
+            l3_cores[idx]++;
+            l3_masks[idx] |= g_phys_cores[k].smt_mask;
+        }
+    }
+    if (nl3 >= 2) {
+        int best = 0;
+        for (int j = 1; j < nl3; ++j) {
+            if (l3_cores[j] > l3_cores[best]) {
+                best = j;
+            }
+        }
+        g_ccx_replay_l3 = l3_ids[best];
+        g_ccx_replay_cores = l3_cores[best];
+        g_ccx_replay_mask = l3_masks[best];
+        g_ccx_bg_mask = 0ULL;
+        g_ccx_bg_cores = 0;
+        g_ccx_bg_l3 = -1;
+        for (int j = 0; j < nl3; ++j) {
+            if (j == best) {
+                continue;
+            }
+            if (g_ccx_bg_l3 < 0) {
+                g_ccx_bg_l3 = l3_ids[j];
+            }
+            g_ccx_bg_cores += l3_cores[j];
+            g_ccx_bg_mask |= l3_masks[j];
+        }
+        char ccx_msg[192];
+        snprintf(
+            ccx_msg,
+            sizeof(ccx_msg),
+            "[" PORT_DATA_SLUG "] ccx: replay_l3=%d(%d cores mask=0x%llx) bg_l3=%d(%d cores mask=0x%llx) total=%d cores/%u smt\n",
+            g_ccx_replay_l3,
+            g_ccx_replay_cores,
+            (unsigned long long)g_ccx_replay_mask,
+            g_ccx_bg_l3,
+            g_ccx_bg_cores,
+            (unsigned long long)g_ccx_bg_mask,
+            g_phys_core_count,
+            g_cpu_usable
+        );
+        port_ps5_klog(ccx_msg);
     }
 
     __atomic_store_n(&g_topo_state, 2, __ATOMIC_RELEASE);
@@ -477,6 +595,7 @@ void port_ps5_init_platform(void) {
             (void)ps5_klog_capture_stderr("[" PORT_DATA_SLUG "] ");
         }
         (void)sceSystemServiceHideSplashScreen();
+        ps5_configure_lock_and_ccx_once();
         ps5_init_tsc_once();
         ps5_probe_topology_once();
         ps5_init_user_save_dir_once();
@@ -558,11 +677,81 @@ size_t port_ps5_stack_cap_for_name(const char *name, size_t requested) {
     return st;
 }
 
+static void ps5_apply_tier2_thread_policy(const char *name) {
+    if (!name || !name[0]) {
+        return;
+    }
+    if (!__atomic_load_n(&g_ccx_pin_enabled, __ATOMIC_ACQUIRE)) {
+        return;
+    }
+    ps5_probe_topology_once();
+    uint64_t replay_mask = g_ccx_replay_mask;
+    uint64_t bg_mask = g_ccx_bg_mask;
+
+    if (strcmp(name, "vk fg display") == 0 || strcmp(name, "vk present") == 0) {
+        plat_thread_priority(PLAT_PRIO_HIGHEST);
+        return;
+    }
+    if (strcmp(name, "replay slices") == 0 ||
+        strcmp(name, "vk replay") == 0 ||
+        strcmp(name, "vk completion") == 0) {
+        if (replay_mask != 0ULL) {
+            (void)scePthreadSetaffinity(pthread_self(), replay_mask);
+        }
+        plat_thread_priority(PLAT_PRIO_ABOVE_NORMAL);
+        return;
+    }
+    if (strcmp(name, "vk recorder") == 0) {
+        if (replay_mask != 0ULL) {
+            (void)scePthreadSetaffinity(pthread_self(), replay_mask);
+        }
+        return;
+    }
+    if (strcmp(name, "pipe prewarm") == 0 ||
+        strcmp(name, "lib prebuild") == 0 ||
+        strcmp(name, "lib warm") == 0 ||
+        strcmp(name, "vk compute prebuild") == 0 ||
+        strcmp(name, "pipe autosave") == 0) {
+        if (bg_mask != 0ULL) {
+            (void)scePthreadSetaffinity(pthread_self(), bg_mask);
+        }
+        plat_thread_priority(PLAT_PRIO_BELOW_NORMAL);
+        return;
+    }
+    if (strcmp(name, "pipe worker") == 0 ||
+        strcmp(name, "astc") == 0 ||
+        strcmp(name, "vk headroom") == 0 ||
+        strcmp(name, "movie") == 0 ||
+        strstr(name, "mem trim") != NULL) {
+        if (bg_mask != 0ULL) {
+            (void)scePthreadSetaffinity(pthread_self(), bg_mask);
+        }
+    }
+}
+
+void port_ps5_pin_replay_ccx_once(void) {
+    static volatile uint32_t g_pinned_tid = 0u;
+    if (!__atomic_load_n(&g_ccx_pin_enabled, __ATOMIC_ACQUIRE)) {
+        return;
+    }
+    uint32_t tid = plat_thread_id();
+    if (tid == 0u || __atomic_load_n(&g_pinned_tid, __ATOMIC_ACQUIRE) == tid) {
+        return;
+    }
+    ps5_probe_topology_once();
+    uint64_t replay_mask = g_ccx_replay_mask;
+    if (replay_mask != 0ULL) {
+        (void)scePthreadSetaffinity(pthread_self(), replay_mask);
+    }
+    __atomic_store_n(&g_pinned_tid, tid, __ATOMIC_RELEASE);
+}
+
 static void *ps5_thread_entry(void *p) {
     PlatThread *t = (PlatThread *)p;
     (void)plat_thread_id();
     if (t->name[0]) {
         (void)pthread_set_name_np(pthread_self(), t->name);
+        ps5_apply_tier2_thread_policy(t->name);
     }
     t->fn(t->arg);
 
@@ -1133,7 +1322,12 @@ void plat_sleep_ms(uint32_t ms) {
 _Static_assert(sizeof(PlatMutex) >= sizeof(uint32_t), "PlatMutex must hold a 32-bit lock word");
 _Static_assert(sizeof(PlatCond) >= 2u * sizeof(uint32_t), "PlatCond must hold seq + waiter count");
 
-typedef volatile uint32_t __attribute__((__may_alias__)) port_u32_v;
+#define PORT_LK_WAIT(addr, val) \
+    ((void)_umtx_op((void *)(uintptr_t)(addr), UMTX_OP_WAIT_UINT_PRIVATE, (val), NULL, NULL))
+#define PORT_LK_WAKE(addr, n) \
+    ((void)_umtx_op((void *)(uintptr_t)(addr), UMTX_OP_WAKE_PRIVATE, (n), NULL, NULL))
+#define PORT_LK_PAUSE() plat_pause()
+#include "port_lock_ps5.h"
 
 static inline port_u32_v *mtx_word(PlatMutex *m) {
     return (port_u32_v *)&m->p;
@@ -1147,101 +1341,33 @@ static inline port_u32_v *cv_waiters(PlatCond *c) {
     return ((port_u32_v *)&c->p) + 1;
 }
 
-#define PORT_LK_W 0x80000000u
-#define PORT_LK_S 0x40000000u
-#define PORT_LK_R 0x3fffffffu
-#define PORT_LK_SPINS 64
-
-static void lk_sleep(port_u32_v *w, uint32_t seen) {
-    if ((seen & PORT_LK_S) == 0u &&
-        !__atomic_compare_exchange_n(w, &seen, seen | PORT_LK_S, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {
-        return;
-    }
-    (void)_umtx_op((void *)(uintptr_t)w, UMTX_OP_WAIT_UINT_PRIVATE, seen | PORT_LK_S, NULL, NULL);
-}
-
-static void lk_wake(port_u32_v *w) {
-    __atomic_fetch_and(w, ~PORT_LK_S, __ATOMIC_RELAXED);
-    (void)_umtx_op((void *)(uintptr_t)w, UMTX_OP_WAKE_PRIVATE, INT_MAX, NULL, NULL);
-}
-
 void plat_mutex_init(PlatMutex *m) {
     m->p = NULL;
     __atomic_store_n(mtx_word(m), 0u, __ATOMIC_RELAXED);
 }
 
 int plat_mutex_trylock(PlatMutex *m) {
-    port_u32_v *w = mtx_word(m);
-    uint32_t s = __atomic_load_n(w, __ATOMIC_RELAXED);
-    while ((s & (PORT_LK_W | PORT_LK_R)) == 0u) {
-        if (__atomic_compare_exchange_n(w, &s, s | PORT_LK_W, 1, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
-            return 1;
-        }
-    }
-    return 0;
+    return port_lk_trylock(mtx_word(m));
 }
 
 void plat_mutex_lock(PlatMutex *m) {
-    port_u32_v *w = mtx_word(m);
-    for (int spin = 0;; ++spin) {
-        uint32_t s = __atomic_load_n(w, __ATOMIC_RELAXED);
-        if ((s & (PORT_LK_W | PORT_LK_R)) == 0u) {
-            if (__atomic_compare_exchange_n(w, &s, s | PORT_LK_W, 1, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
-                return;
-            }
-            continue;
-        }
-        if (spin < PORT_LK_SPINS) {
-            plat_pause();
-        } else {
-            lk_sleep(w, s);
-        }
-    }
+    port_lk_lock(mtx_word(m), __atomic_load_n(&g_lock_wake_one, __ATOMIC_RELAXED));
 }
 
 void plat_mutex_unlock(PlatMutex *m) {
-    port_u32_v *w = mtx_word(m);
-    uint32_t s = __atomic_fetch_and(w, ~PORT_LK_W, __ATOMIC_RELEASE);
-    if ((s & PORT_LK_S) != 0u) {
-        lk_wake(w);
-    }
+    port_lk_unlock(mtx_word(m), __atomic_load_n(&g_lock_wake_one, __ATOMIC_RELAXED));
 }
 
 int plat_mutex_trylock_shared(PlatMutex *m) {
-    port_u32_v *w = mtx_word(m);
-    uint32_t s = __atomic_load_n(w, __ATOMIC_RELAXED);
-    while ((s & (PORT_LK_W | PORT_LK_S)) == 0u) {
-        if (__atomic_compare_exchange_n(w, &s, s + 1u, 1, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
-            return 1;
-        }
-    }
-    return 0;
+    return port_lk_trylock_shared(mtx_word(m));
 }
 
 void plat_mutex_lock_shared(PlatMutex *m) {
-    port_u32_v *w = mtx_word(m);
-    for (int spin = 0;; ++spin) {
-        uint32_t s = __atomic_load_n(w, __ATOMIC_RELAXED);
-        if ((s & (PORT_LK_W | PORT_LK_S)) == 0u) {
-            if (__atomic_compare_exchange_n(w, &s, s + 1u, 1, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
-                return;
-            }
-            continue;
-        }
-        if (spin < PORT_LK_SPINS) {
-            plat_pause();
-        } else {
-            lk_sleep(w, s);
-        }
-    }
+    port_lk_lock_shared(mtx_word(m), __atomic_load_n(&g_lock_wake_one, __ATOMIC_RELAXED));
 }
 
 void plat_mutex_unlock_shared(PlatMutex *m) {
-    port_u32_v *w = mtx_word(m);
-    uint32_t s = __atomic_sub_fetch(w, 1u, __ATOMIC_RELEASE);
-    if ((s & PORT_LK_R) == 0u && (s & PORT_LK_S) != 0u) {
-        lk_wake(w);
-    }
+    port_lk_unlock_shared(mtx_word(m), __atomic_load_n(&g_lock_wake_one, __ATOMIC_RELAXED));
 }
 
 void plat_cond_init(PlatCond *c) {

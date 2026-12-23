@@ -1251,7 +1251,7 @@ static const GfxShader *shader_for(VkExec *ex, int st, int *present, int *pendin
     if (s) slot_mask_learn(serial, st, s);
     if (!s) warn_once(W_SHADER, "a stage %d shader of program %llu failed to translate: draws with it are skipped", st,
                       (unsigned long long)serial);
-    else if (set) {   // in front, the least recently used way drops out
+    if (set) {   // cache both hits and terminal failures (!pending) so missing shaders never re-hash every draw
         memmove(&set[1], &set[0], (SHADER_WAYS - 1) * sizeof *set);
         set[0] = (ShaderEnt){.serial = serial, .h = h, .stage = st, .used = 1, .a = a, .s = s};
     }
@@ -1836,7 +1836,8 @@ static VkDescriptorBufferInfo ssbo_info(VkExec *ex, int st, const GfxShaderRes *
             fallback_storage_diag(r, st, written, b->addr - lead, &bi);
             if (written && bi.buffer != VK_NULL_HANDLE) {
                 gpu_write_binding_diag(ex, st, r, b, &bi, guarded);
-                note_written(ex, b->addr - lead, bi.range);
+                /* Skip pool-wide invalidation stamps for unbounded/huge SSBO bindings; they poison static textures every frame. */
+                if (b->size > 0 && bi.range <= (32ull << 20)) note_written(ex, b->addr - lead, bi.range);
                 const uint8_t *ctl, *code;
                 uint32_t len;
                 if (vk_sync_noting() && ex->prog && bound_stage(ex, st, &ctl, &code, &len))

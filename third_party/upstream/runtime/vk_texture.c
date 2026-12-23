@@ -58,6 +58,8 @@ typedef struct Tex {
     uint8_t listed;               // in owned[]
     uint8_t *snap;                // a texture that fills no page: its storage bytes when the GPU write was recorded
     uint32_t wt_n;                // WriteTexels into the storage since the last upload
+    uint64_t *page_hashes;        // per-4KiB-page hashes for fast dirty-page false-positive rejection
+    uint32_t n_page_hashes;
     struct Tex *rel_prev, *rel_next;   // while released: the list of released entries, oldest first
 } Tex;
 
@@ -93,6 +95,27 @@ static Tex *rel_head, *rel_tail;   // released entries in release order (sweep_r
 static uint64_t n_uploads, n_reuploads;
 // Re-uploads since the last perf line (tex_lock): all, and those of textures a WriteTexels wrote since their last upload.
 static uint64_t ru_n, ru_bytes, ru_ns, ru_wt_n, ru_wt_bytes, ru_wt_ns;
+static uint64_t ru_skip_n, ru_skip_bytes;
+
+static void tex_update_page_hashes(Tex *e) {
+    if (!e->pub.mirrored || !e->t.mem || !e->t.L.size) return;
+    uint64_t addr = e->pub.addr, size = e->t.L.size;
+    uint64_t lo = addr & ~0xfffull, hi = (addr + size + 0xfff) & ~0xfffull;
+    uint32_t np = (uint32_t)((hi - lo) >> 12);
+    if (np != e->n_page_hashes) {
+        free(e->page_hashes);
+        e->page_hashes = np ? malloc((size_t)np * sizeof(uint64_t)) : NULL;
+        e->n_page_hashes = e->page_hashes ? np : 0;
+    }
+    if (!e->page_hashes) return;
+    const uint8_t *mem = (const uint8_t *)e->t.mem;
+    for (uint32_t pg = 0; pg < np; pg++) {
+        uint64_t a = lo + ((uint64_t)pg << 12);
+        uint64_t p0 = (a > addr) ? a : addr;
+        uint64_t p1 = (a + 4096ULL < addr + size) ? (a + 4096ULL) : (addr + size);
+        e->page_hashes[pg] = vk_mem_hash_slice(mem + (p0 - addr), p1 - p0);
+    }
+}
 // TOTK_TEX_ALIAS (default on; =0: a new image over live storage starts empty): a new descriptor over the storage of a
 // live image that the GPU wrote gets that image's content (alias_copy). Counts since the last log line.
 static int tex_alias = -1;
@@ -530,6 +553,7 @@ static void destroy_tex(Tex *e) {
     if (e->released) nreleased--, rel_unlink(e);
     vk_exec_image_gone(e->pub.image);
     vk_defer_image(e->pub.image, e->alloc);
+    free(e->page_hashes);
     free(e->snap);
     free(e);
 }
@@ -757,6 +781,7 @@ static void upload(Tex *e) {
         n_uploads++, perf_count(PERF_CNT_TEX_UP);
     }
     e->wt_n = 0;
+    tex_update_page_hashes(e);
     e->uploaded = 1;
     e->n_up++;
     perf_end(PERF_TEX, p0);
@@ -801,22 +826,28 @@ static void make_fresh(Tex *e) {
         return;
     }
     uint32_t now;
-    int ch = vk_mem_changed(e->pub.addr, size, e->wgen, &now);
+    int ch = vk_mem_changed_snap_pages(e->pub.addr, size, e->wgen, submit_epoch, &now,
+                                       e->page_hashes, e->n_page_hashes, e->t.mem);
     e->wgen = now;
     e->last_ch = ch;
     if (ch) upload(e);   // 1 written, -1 not tracked: both upload again
 }
 
 // make_fresh for draw bindings: the page check answers from this submission's write-watch snapshot (vk_memory.c
-// vk_mem_changed_snap) instead of a system call per texture. A write the snapshot of the texture's region missed (made
-// after it, during this replay) keeps its write-watch bit and is caught by the next submission's snapshot.
+// vk_mem_changed_snap_pages) instead of a system call per texture, hashing ONLY dirty 4 KiB pages.
 static void make_fresh_snap(Tex *e) {
     if (!e->pub.mirrored || e->pub.gpu_owned) return;
     uint32_t now;
     n_checks++;
-    int ch = vk_mem_changed_snap(e->pub.addr, e->t.L.size, e->uploaded ? e->wgen : 0, submit_epoch, &now);
+    if (!e->uploaded) {
+        vk_mem_changed_snap(e->pub.addr, e->t.L.size, 0, submit_epoch, &now);
+        e->wgen = now;
+        upload(e);
+        return;
+    }
+    int ch = vk_mem_changed_snap_pages(e->pub.addr, e->t.L.size, e->wgen, submit_epoch, &now,
+                                       e->page_hashes, e->n_page_hashes, e->t.mem);
     e->wgen = now;
-    if (!e->uploaded) { upload(e); return; }
     e->last_ch = ch;
     if (ch) upload(e);
 }
@@ -1239,10 +1270,11 @@ void vk_texture_new_submit(void) {
                (unsigned long long)f * 60, (unsigned long long)n_alias_copied, (unsigned long long)n_alias_upload,
                (unsigned long long)n_alias_uninit);
         n_alias_copied = n_alias_upload = n_alias_uninit = 0;
-        rt_log("perf: frame %llu: texture re-uploads %llu (%.1f MiB, %.2f ms), after WriteTexels %llu (%.1f MiB, %.2f ms)",
+        rt_log("perf: frame %llu: texture re-uploads %llu (%.1f MiB, %.2f ms), skipped-same-hash %llu (%.1f MiB), after WriteTexels %llu (%.1f MiB, %.2f ms)",
                (unsigned long long)f * 60, (unsigned long long)ru_n, ru_bytes / 1048576.0, ru_ns / 1e6,
+               (unsigned long long)ru_skip_n, ru_skip_bytes / 1048576.0,
                (unsigned long long)ru_wt_n, ru_wt_bytes / 1048576.0, ru_wt_ns / 1e6);
-        ru_n = ru_bytes = ru_ns = ru_wt_n = ru_wt_bytes = ru_wt_ns = 0;
+        ru_n = ru_bytes = ru_ns = ru_wt_n = ru_wt_bytes = ru_wt_ns = ru_skip_n = ru_skip_bytes = 0;
         uint64_t ck, calls, untr;
         vk_mem_snap_stats(&ck, &calls, &untr);
         rt_log("perf: frame %llu: binding storage checks %llu (texture %llu), write-watch snapshot queries %llu, untracked %llu",

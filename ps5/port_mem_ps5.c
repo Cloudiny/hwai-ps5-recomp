@@ -110,15 +110,21 @@ int port_mem_query_heap(PortPs5HeapInfo *out) {
 typedef struct PortPageBlock {
     uint8_t state[PORT_SUBPAGES_PER_BLOCK];
     volatile uint8_t hw_clean[PORT_HW_PAGES_PER_BLOCK]; /* 0=dirty/RW, 1=armed RO, 2=thawing */
+    volatile uint64_t dirty_hw_mask[2]; /* bit hp (0..127) set iff hw_clean[hp]==0 or any sub_is_dirty */
     uint8_t dirty_bits[PORT_SUBPAGES_PER_BLOCK / 8u];
     int64_t dmem_off[PORT_UNITS_PER_BLOCK];
 } PortPageBlock;
+
+static inline void hw_mark_dirty(PortPageBlock *blk, uint32_t hp) {
+    __atomic_fetch_or(&blk->dirty_hw_mask[hp >> 6], 1ULL << (hp & 63u), __ATOMIC_RELEASE);
+}
 
 static inline int sub_is_dirty(const PortPageBlock *blk, uint32_t sub) {
     return (blk->dirty_bits[sub >> 3] & (uint8_t)(1u << (sub & 7u))) != 0u;
 }
 static inline void sub_set_dirty(PortPageBlock *blk, uint32_t sub) {
     blk->dirty_bits[sub >> 3] |= (uint8_t)(1u << (sub & 7u));
+    hw_mark_dirty(blk, sub >> 2);
 }
 static inline void sub_clear_dirty(PortPageBlock *blk, uint32_t sub) {
     blk->dirty_bits[sub >> 3] &= (uint8_t)~(1u << (sub & 7u));
@@ -127,6 +133,7 @@ static inline void clear_hw_clean_locked(PortPageBlock *blk, uint32_t hp) {
     while (__atomic_load_n(&blk->hw_clean[hp], __ATOMIC_ACQUIRE) == 2u) {
         __asm__ volatile("pause");
     }
+    hw_mark_dirty(blk, hp);
     __atomic_store_n(&blk->hw_clean[hp], 0u, __ATOMIC_RELEASE);
 }
 
@@ -606,6 +613,7 @@ static void ps5_fault_signal_handler(int sig, siginfo_t *si, void *uctx) {
                                 __atomic_add_fetch(&g_ww_thawing_now, 1u, __ATOMIC_RELAXED);
                                 uint64_t hp_va = align_down_u64(fault_addr, PORT_PG_16K);
                                 (void)sceKernelMprotect((void *)(uintptr_t)hp_va, (size_t)PORT_PG_16K, PORT_HW_PROT_RW);
+                                hw_mark_dirty(blk, hp);
                                 __atomic_store_n(&blk->hw_clean[hp], 0u, __ATOMIC_RELEASE);
                                 __atomic_sub_fetch(&g_ww_thawing_now, 1u, __ATOMIC_RELAXED);
                                 __atomic_add_fetch(&g_ww_thaws, 1u, __ATOMIC_RELAXED);
@@ -649,8 +657,8 @@ static void ps5_fault_signal_handler(int sig, siginfo_t *si, void *uctx) {
                                 sync_hw_prot_locked(u_addr, u_addr + PORT_UNIT_64K);
                                 handled = 1;
                             }
-                        } else if (tl_repeat_count == 0u) {
-                            /* Another thread may have just backed it while we waited. */
+                        } else if (tl_repeat_count < 3u) {
+                            /* Another thread may have just backed it or raced Pass 2 mprotect(RO) vs thaw. */
                             sync_hw_prot_locked(u_addr, u_addr + PORT_UNIT_64K);
                             handled = 1;
                         }
@@ -1158,7 +1166,59 @@ int plat_mem_state(uint64_t addr, uint64_t limit, uint64_t *end) {
     return decode_state(s0);
 }
 
-/* 16 KiB-safe PS5 hardware write-watch (3-pass RO-arm + lock-free SIGSEGV thaw). */
+#define PORT_BLOCK_BYTES (2ULL << 20)
+
+static inline void block_hp_range_mask(uint32_t s, uint32_t e, uint64_t *m0, uint64_t *m1) {
+    uint64_t lo = 0ULL, hi = 0ULL;
+    if (s < 64u) {
+        uint32_t e0 = (e < 64u) ? e : 64u;
+        uint32_t cnt = e0 - s;
+        lo = (cnt >= 64u) ? ~0ULL : (((1ULL << cnt) - 1ULL) << s);
+    }
+    if (e > 64u) {
+        uint32_t s1 = (s > 64u) ? (s - 64u) : 0u;
+        uint32_t cnt = (e - 64u) - s1;
+        hi = (cnt >= 64u) ? ~0ULL : (((1ULL << cnt) - 1ULL) << s1);
+    }
+    *m0 = lo;
+    *m1 = hi;
+}
+
+static inline void hw_try_clear_dirty_bit(PortPageBlock *blk, uint32_t hp) {
+    if (__atomic_load_n(&blk->hw_clean[hp], __ATOMIC_ACQUIRE) != 1u) {
+        return;
+    }
+    uint32_t base_sub = hp << 2;
+    for (uint32_t k = 0; k < 4u; ++k) {
+        if (sub_is_dirty(blk, base_sub + k)) {
+            return;
+        }
+    }
+    __atomic_fetch_and(&blk->dirty_hw_mask[hp >> 6], ~(1ULL << (hp & 63u)), __ATOMIC_ACQ_REL);
+    if (__atomic_load_n(&blk->hw_clean[hp], __ATOMIC_ACQUIRE) != 1u) {
+        hw_mark_dirty(blk, hp);
+    }
+}
+
+static void arm_ro_run_and_verify_locked(uint64_t wp_start, uint64_t wp_end) {
+    if (wp_end <= wp_start) return;
+    (void)sceKernelMprotect((void *)(uintptr_t)wp_start, (size_t)(wp_end - wp_start), PORT_HW_PROT_RO);
+    /* Close the coalesced-mprotect race: if a concurrent writer thawed any 16 KiB page in
+     * [wp_start, wp_end) AFTER we set hw_clean=1 and BEFORE sceKernelMprotect(RO) landed,
+     * hw_clean is now 0 while the PTE is RO. Restore RW immediately for any such page. */
+    for (uint64_t va = wp_start; va < wp_end; va += PORT_PG_16K) {
+        PortL2Table *t2 = g_pt_l1[(va >> 30) & (PORT_L1_SLOTS - 1u)];
+        if (!t2) continue;
+        PortPageBlock *blk = t2->blocks[(va >> 21) & (PORT_L2_SLOTS - 1u)];
+        if (!blk) continue;
+        uint32_t hp = (uint32_t)((va >> 14) & 127u);
+        if (__atomic_load_n(&blk->hw_clean[hp], __ATOMIC_ACQUIRE) != 1u) {
+            (void)sceKernelMprotect((void *)(uintptr_t)va, (size_t)PORT_PG_16K, PORT_HW_PROT_RW);
+        }
+    }
+}
+
+/* 16 KiB-safe PS5 hardware write-watch (2 MiB dirty_hw_mask skip + 3-pass RO-arm + lock-free SIGSEGV thaw). */
 uint64_t plat_mem_written(uint64_t addr, uint64_t n, uint64_t *pages, uint64_t max, int reset) {
     if (!max || !n) {
         return 0;
@@ -1180,109 +1240,208 @@ uint64_t plat_mem_written(uint64_t addr, uint64_t n, uint64_t *pages, uint64_t m
     uint64_t hp_lo = align_down_u64(p_lo, PORT_PG_16K);
     uint64_t hp_hi = align_up_u64(p_hi, PORT_PG_16K);
 
-    /* Pass 1: find max-bounded prefix [hp_lo, hp_lim) and promote !hw_clean RW sub-pages to dirty. */
+    /* Pass 1: scan 2 MiB blocks via dirty_hw_mask, find max-bounded prefix [hp_lo, hp_lim),
+     * and promote !hw_clean RW sub-pages to dirty. */
     uint64_t total_need = 0;
     uint64_t hp_lim = hp_lo;
-    for (uint64_t hp_va = hp_lo; hp_va < hp_hi; hp_va += PORT_PG_16K) {
-        PortPageBlock *blk = pt_get_block_locked(hp_va, 0);
-        uint32_t unit_idx = (uint32_t)((hp_va >> 16) & (PORT_UNITS_PER_BLOCK - 1u));
-        if (!blk || blk->dmem_off[unit_idx] < 0) {
-            /* Unbacked 64 KiB unit: never written yet. */
-            hp_lim = hp_va + PORT_PG_16K;
+    int hit_max = 0;
+    for (uint64_t bva = align_down_u64(hp_lo, PORT_BLOCK_BYTES); bva < hp_hi && !hit_max; bva += PORT_BLOCK_BYTES) {
+        uint64_t b_end = (bva + PORT_BLOCK_BYTES < hp_hi) ? (bva + PORT_BLOCK_BYTES) : hp_hi;
+        PortL2Table *t2 = g_pt_l1[(bva >> 30) & (PORT_L1_SLOTS - 1u)];
+        if (!t2) {
+            uint64_t l1_end = (bva & ~((1ULL << 30) - 1ULL)) + (1ULL << 30);
+            hp_lim = (l1_end < hp_hi) ? l1_end : hp_hi;
+            bva = hp_lim - PORT_BLOCK_BYTES;
             continue;
         }
-        uint32_t hp = (uint32_t)((hp_va >> 14) & 127u);
-        if (hw_prot_for_16k_locked(blk, hp) != PORT_HW_PROT_RW) {
-            hp_lim = hp_va + PORT_PG_16K;
+        PortPageBlock *blk = t2->blocks[(bva >> 21) & (PORT_L2_SLOTS - 1u)];
+        if (!blk) {
+            hp_lim = b_end;
             continue;
         }
-        int is_clean = (__atomic_load_n(&blk->hw_clean[hp], __ATOMIC_ACQUIRE) != 0u);
-        uint32_t base_sub = hp << 2;
-        if (!is_clean) {
-            for (uint32_t k = 0; k < 4u; ++k) {
-                uint32_t sub = base_sub + k;
-                if (blk->state[sub] == PORT_ST_RW) {
-                    sub_set_dirty(blk, sub);
+        uint64_t b_start = (bva > hp_lo) ? bva : hp_lo;
+        uint32_t hs = (uint32_t)((b_start - bva) >> 14);
+        uint32_t he = (uint32_t)((b_end - bva) >> 14);
+        uint64_t rm0, rm1;
+        block_hp_range_mask(hs, he, &rm0, &rm1);
+        uint64_t w[2] = {
+            __atomic_load_n(&blk->dirty_hw_mask[0], __ATOMIC_ACQUIRE) & rm0,
+            __atomic_load_n(&blk->dirty_hw_mask[1], __ATOMIC_ACQUIRE) & rm1,
+        };
+        if ((w[0] | w[1]) == 0ULL) {
+            hp_lim = b_end;
+            continue;
+        }
+        for (int half = 0; half < 2 && !hit_max; ++half) {
+            uint64_t bits = w[half];
+            while (bits) {
+                uint32_t bit = (uint32_t)__builtin_ctzll(bits);
+                bits &= bits - 1ULL;
+                uint32_t hp = (uint32_t)(half * 64) + bit;
+                uint64_t hp_va = bva + ((uint64_t)hp << 14);
+                uint32_t unit_idx = hp >> 2;
+                if (blk->dmem_off[unit_idx] < 0) {
+                    __atomic_fetch_and(&blk->dirty_hw_mask[half], ~(1ULL << bit), __ATOMIC_RELAXED);
+                    continue;
                 }
+                if (hw_prot_for_16k_locked(blk, hp) != PORT_HW_PROT_RW) {
+                    continue;
+                }
+                int is_clean = (__atomic_load_n(&blk->hw_clean[hp], __ATOMIC_ACQUIRE) != 0u);
+                uint32_t base_sub = hp << 2;
+                if (!is_clean) {
+                    for (uint32_t k = 0; k < 4u; ++k) {
+                        uint32_t sub = base_sub + k;
+                        if (blk->state[sub] == PORT_ST_RW) {
+                            sub_set_dirty(blk, sub);
+                        }
+                    }
+                }
+                uint64_t q0 = (hp_va > p_lo) ? hp_va : p_lo;
+                uint64_t q1 = (hp_va + PORT_PG_16K < p_hi) ? (hp_va + PORT_PG_16K) : p_hi;
+                uint64_t need = 0;
+                for (uint64_t sp = q0; sp < q1; sp += PORT_PG_4K) {
+                    uint32_t sub = (uint32_t)((sp >> 12) & (PORT_SUBPAGES_PER_BLOCK - 1u));
+                    if (blk->state[sub] == PORT_ST_RW && sub_is_dirty(blk, sub)) {
+                        need++;
+                    }
+                }
+                if (total_need + need > max) {
+                    hp_lim = hp_va;
+                    hit_max = 1;
+                    break;
+                }
+                total_need += need;
             }
         }
-        uint64_t q0 = (hp_va > p_lo) ? hp_va : p_lo;
-        uint64_t q1 = (hp_va + PORT_PG_16K < p_hi) ? (hp_va + PORT_PG_16K) : p_hi;
-        uint64_t need = 0;
-        for (uint64_t sp = q0; sp < q1; sp += PORT_PG_4K) {
-            uint32_t sub = (uint32_t)((sp >> 12) & (PORT_SUBPAGES_PER_BLOCK - 1u));
-            if (blk->state[sub] == PORT_ST_RW && sub_is_dirty(blk, sub)) {
-                need++;
-            }
+        if (!hit_max) {
+            hp_lim = b_end;
         }
-        if (total_need + need > max) {
-            break;
-        }
-        total_need += need;
-        hp_lim = hp_va + PORT_PG_16K;
+    }
+
+    if (total_need == 0 && !reset) {
+        vm_unlock();
+        return 0;
     }
 
     /* Pass 2 (when reset=1): arm RO + hw_clean=1 BEFORE clearing dirty_bits so concurrent writes
      * before sceKernelMprotect(RO) are still reported by Pass 3, and writes after trap via SIGSEGV. */
     if (reset) {
         uint64_t wp_start = 0, wp_end = 0;
-        for (uint64_t hp_va = hp_lo; hp_va < hp_lim; hp_va += PORT_PG_16K) {
-            PortPageBlock *blk = pt_get_block_locked(hp_va, 0);
-            uint32_t unit_idx = (uint32_t)((hp_va >> 16) & (PORT_UNITS_PER_BLOCK - 1u));
-            if (!blk || blk->dmem_off[unit_idx] < 0) continue;
-            uint32_t hp = (uint32_t)((hp_va >> 14) & 127u);
-            if (hw_prot_for_16k_locked(blk, hp) != PORT_HW_PROT_RW) continue;
-            if (__atomic_load_n(&blk->hw_clean[hp], __ATOMIC_ACQUIRE) != 0u) continue;
-
-            uint64_t q0 = (hp_va > p_lo) ? hp_va : p_lo;
-            uint64_t q1 = (hp_va + PORT_PG_16K < p_hi) ? (hp_va + PORT_PG_16K) : p_hi;
-            int outside_dirty = 0;
-            for (uint32_t k = 0; k < 4u; ++k) {
-                uint64_t sp = hp_va + ((uint64_t)k << 12);
-                if (sp >= q0 && sp < q1) continue;
-                uint32_t sub = (hp << 2) + k;
-                if (blk->state[sub] == PORT_ST_RW && sub_is_dirty(blk, sub)) {
-                    outside_dirty = 1;
-                    break;
-                }
+        for (uint64_t bva = align_down_u64(hp_lo, PORT_BLOCK_BYTES); bva < hp_lim; bva += PORT_BLOCK_BYTES) {
+            uint64_t b_end = (bva + PORT_BLOCK_BYTES < hp_lim) ? (bva + PORT_BLOCK_BYTES) : hp_lim;
+            PortL2Table *t2 = g_pt_l1[(bva >> 30) & (PORT_L1_SLOTS - 1u)];
+            if (!t2) {
+                uint64_t l1_end = (bva & ~((1ULL << 30) - 1ULL)) + (1ULL << 30);
+                uint64_t next = (l1_end < hp_lim) ? l1_end : hp_lim;
+                bva = next - PORT_BLOCK_BYTES;
+                continue;
             }
-            if (!outside_dirty) {
-                __atomic_store_n(&blk->hw_clean[hp], 1u, __ATOMIC_RELEASE);
-                if (wp_end == hp_va) {
-                    wp_end = hp_va + PORT_PG_16K;
-                } else {
-                    if (wp_end > wp_start) {
-                        (void)sceKernelMprotect((void *)(uintptr_t)wp_start, (size_t)(wp_end - wp_start), PORT_HW_PROT_RO);
+            PortPageBlock *blk = t2->blocks[(bva >> 21) & (PORT_L2_SLOTS - 1u)];
+            if (!blk) continue;
+            uint64_t b_start = (bva > hp_lo) ? bva : hp_lo;
+            uint32_t hs = (uint32_t)((b_start - bva) >> 14);
+            uint32_t he = (uint32_t)((b_end - bva) >> 14);
+            uint64_t rm0, rm1;
+            block_hp_range_mask(hs, he, &rm0, &rm1);
+            uint64_t w[2] = {
+                __atomic_load_n(&blk->dirty_hw_mask[0], __ATOMIC_ACQUIRE) & rm0,
+                __atomic_load_n(&blk->dirty_hw_mask[1], __ATOMIC_ACQUIRE) & rm1,
+            };
+            if ((w[0] | w[1]) == 0ULL) continue;
+            for (int half = 0; half < 2; ++half) {
+                uint64_t bits = w[half];
+                while (bits) {
+                    uint32_t bit = (uint32_t)__builtin_ctzll(bits);
+                    bits &= bits - 1ULL;
+                    uint32_t hp = (uint32_t)(half * 64) + bit;
+                    uint64_t hp_va = bva + ((uint64_t)hp << 14);
+                    uint32_t unit_idx = hp >> 2;
+                    if (blk->dmem_off[unit_idx] < 0) continue;
+                    if (hw_prot_for_16k_locked(blk, hp) != PORT_HW_PROT_RW) continue;
+                    if (__atomic_load_n(&blk->hw_clean[hp], __ATOMIC_ACQUIRE) != 0u) continue;
+
+                    uint64_t q0 = (hp_va > p_lo) ? hp_va : p_lo;
+                    uint64_t q1 = (hp_va + PORT_PG_16K < p_hi) ? (hp_va + PORT_PG_16K) : p_hi;
+                    int outside_dirty = 0;
+                    for (uint32_t k = 0; k < 4u; ++k) {
+                        uint64_t sp = hp_va + ((uint64_t)k << 12);
+                        if (sp >= q0 && sp < q1) continue;
+                        uint32_t sub = (hp << 2) + k;
+                        if (blk->state[sub] == PORT_ST_RW && sub_is_dirty(blk, sub)) {
+                            outside_dirty = 1;
+                            break;
+                        }
                     }
-                    wp_start = hp_va;
-                    wp_end = hp_va + PORT_PG_16K;
+                    if (!outside_dirty) {
+                        __atomic_store_n(&blk->hw_clean[hp], 1u, __ATOMIC_RELEASE);
+                        if (wp_end == hp_va) {
+                            wp_end = hp_va + PORT_PG_16K;
+                        } else {
+                            if (wp_end > wp_start) {
+                                arm_ro_run_and_verify_locked(wp_start, wp_end);
+                            }
+                            wp_start = hp_va;
+                            wp_end = hp_va + PORT_PG_16K;
+                        }
+                    }
                 }
             }
         }
         if (wp_end > wp_start) {
-            (void)sceKernelMprotect((void *)(uintptr_t)wp_start, (size_t)(wp_end - wp_start), PORT_HW_PROT_RO);
+            arm_ro_run_and_verify_locked(wp_start, wp_end);
         }
     }
 
-    /* Pass 3: collect dirty 4 KiB sub-pages inside [hp_lo, hp_lim) and clear dirty_bits when reset=1. */
+    /* Pass 3: collect dirty 4 KiB sub-pages inside [hp_lo, hp_lim), clear dirty_bits & dirty_hw_mask when reset=1. */
     uint64_t got = 0;
-    for (uint64_t hp_va = hp_lo; hp_va < hp_lim; hp_va += PORT_PG_16K) {
-        PortPageBlock *blk = pt_get_block_locked(hp_va, 0);
-        uint32_t unit_idx = (uint32_t)((hp_va >> 16) & (PORT_UNITS_PER_BLOCK - 1u));
-        if (!blk || blk->dmem_off[unit_idx] < 0) continue;
-        uint32_t hp = (uint32_t)((hp_va >> 14) & 127u);
-        if (hw_prot_for_16k_locked(blk, hp) != PORT_HW_PROT_RW) continue;
+    for (uint64_t bva = align_down_u64(hp_lo, PORT_BLOCK_BYTES); bva < hp_lim; bva += PORT_BLOCK_BYTES) {
+        uint64_t b_end = (bva + PORT_BLOCK_BYTES < hp_lim) ? (bva + PORT_BLOCK_BYTES) : hp_lim;
+        PortL2Table *t2 = g_pt_l1[(bva >> 30) & (PORT_L1_SLOTS - 1u)];
+        if (!t2) {
+            uint64_t l1_end = (bva & ~((1ULL << 30) - 1ULL)) + (1ULL << 30);
+            uint64_t next = (l1_end < hp_lim) ? l1_end : hp_lim;
+            bva = next - PORT_BLOCK_BYTES;
+            continue;
+        }
+        PortPageBlock *blk = t2->blocks[(bva >> 21) & (PORT_L2_SLOTS - 1u)];
+        if (!blk) continue;
+        uint64_t b_start = (bva > hp_lo) ? bva : hp_lo;
+        uint32_t hs = (uint32_t)((b_start - bva) >> 14);
+        uint32_t he = (uint32_t)((b_end - bva) >> 14);
+        uint64_t rm0, rm1;
+        block_hp_range_mask(hs, he, &rm0, &rm1);
+        uint64_t w[2] = {
+            __atomic_load_n(&blk->dirty_hw_mask[0], __ATOMIC_ACQUIRE) & rm0,
+            __atomic_load_n(&blk->dirty_hw_mask[1], __ATOMIC_ACQUIRE) & rm1,
+        };
+        if ((w[0] | w[1]) == 0ULL) continue;
+        for (int half = 0; half < 2; ++half) {
+            uint64_t bits = w[half];
+            while (bits) {
+                uint32_t bit = (uint32_t)__builtin_ctzll(bits);
+                bits &= bits - 1ULL;
+                uint32_t hp = (uint32_t)(half * 64) + bit;
+                uint64_t hp_va = bva + ((uint64_t)hp << 14);
+                uint32_t unit_idx = hp >> 2;
+                if (blk->dmem_off[unit_idx] < 0) continue;
+                if (hw_prot_for_16k_locked(blk, hp) != PORT_HW_PROT_RW) continue;
 
-        uint64_t q0 = (hp_va > p_lo) ? hp_va : p_lo;
-        uint64_t q1 = (hp_va + PORT_PG_16K < p_hi) ? (hp_va + PORT_PG_16K) : p_hi;
-        for (uint64_t sp = q0; sp < q1; sp += PORT_PG_4K) {
-            uint32_t sub = (uint32_t)((sp >> 12) & (PORT_SUBPAGES_PER_BLOCK - 1u));
-            if (blk->state[sub] == PORT_ST_RW && sub_is_dirty(blk, sub)) {
-                if (pages && got < max) {
-                    pages[got++] = sp;
+                uint64_t q0 = (hp_va > p_lo) ? hp_va : p_lo;
+                uint64_t q1 = (hp_va + PORT_PG_16K < p_hi) ? (hp_va + PORT_PG_16K) : p_hi;
+                for (uint64_t sp = q0; sp < q1; sp += PORT_PG_4K) {
+                    uint32_t sub = (uint32_t)((sp >> 12) & (PORT_SUBPAGES_PER_BLOCK - 1u));
+                    if (blk->state[sub] == PORT_ST_RW && sub_is_dirty(blk, sub)) {
+                        if (pages && got < max) {
+                            pages[got++] = sp;
+                        }
+                        if (reset) {
+                            sub_clear_dirty(blk, sub);
+                        }
+                    }
                 }
                 if (reset) {
-                    sub_clear_dirty(blk, sub);
+                    hw_try_clear_dirty_bit(blk, hp);
                 }
             }
         }

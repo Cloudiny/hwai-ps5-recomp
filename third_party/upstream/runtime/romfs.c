@@ -596,6 +596,8 @@ static void index_path(char *out, size_t cap) {
     strcpy(out + k, "romfs-index.bin");
 }
 
+static uint64_t dynamic_image_min;
+
 static void load_index(void) {
     char path[2100];
     index_path(path, sizeof path);
@@ -608,6 +610,7 @@ static void load_index(void) {
     if (!index_bytes) rt_fatal("RomFS index %s missing (tools/build_game.py writes it next to totk.exe)", path);
     need(sz >= 24 && sz < (128 << 20), "index size");
     index_size = (size_t)sz;
+#ifndef ROMFS_MISSING
     uint8_t d[32];
     char hex[65];
     rt_sha256(index_bytes, index_size, d);
@@ -615,15 +618,26 @@ static void load_index(void) {
     if (strcmp(hex, ROMFS_INDEX_SHA256))
         rt_fatal("RomFS index %s has SHA-256 %s, this build expects %s (rebuild with tools/build_game.py)", path, hex,
                  ROMFS_INDEX_SHA256);
+#endif
     need(!memcmp(index_bytes, "TOTKRFS1", 8), "index format");
     memcpy(&file_count, index_bytes + 8, 8);
     memcpy(&strings_offset, index_bytes + 16, 8);
+#ifdef ROMFS_MISSING
+    need(file_count < 1000000 && strings_offset == 24 + file_count * 24 && strings_offset < index_size, "index layout");
+#else
     need(file_count == ROMFS_FILE_COUNT && file_count < 1000000 && strings_offset == 24 + file_count * 24 &&
          strings_offset < index_size, "index layout");
+#endif
+    dynamic_image_min = 0;
     const char *previous = NULL;
     for (uint64_t i = 0; i < file_count; i++) {
         Entry e = entry(i);
+#ifdef ROMFS_MISSING
+        need(e.size <= UINT64_MAX - e.offset, "file bounds");
+        if (e.offset + e.size > dynamic_image_min) dynamic_image_min = e.offset + e.size;
+#else
         need(e.offset <= ROMFS_IMAGE_SIZE && e.size <= ROMFS_IMAGE_SIZE - e.offset, "file bounds");
+#endif
 #ifdef ROMFS_NUP_MODE
         need(e.offset >= ROMFS_NUP_SIZE || e.size <= ROMFS_NUP_SIZE - e.offset, "file crosses storage boundary");
 #endif
@@ -634,14 +648,15 @@ static void load_index(void) {
              "sorted paths");
         previous = name;
     }
+#ifdef ROMFS_MISSING
+    rt_log("RomFS index %s: dynamic mount ok, %llu files, %zu bytes", path, (unsigned long long)file_count, index_size);
+#else
     rt_log("RomFS index %s: SHA-256 ok, %llu files, %zu bytes", path, (unsigned long long)file_count, index_size);
+#endif
 }
 
 static void init_once(void *param) {
     (void)param;
-#ifdef ROMFS_MISSING
-    rt_fatal("this build has no RomFS: tools/build_game.py found no index.json in its --romfs directory");
-#else
     double t0 = now_s();
     load_index();
     const char *dir = rt_config()->romfs;
@@ -654,11 +669,18 @@ static void init_once(void *param) {
                          image_file);
     PlatFileId sz;
     need(plat_file_id(image, &sz), "image size");
+#ifdef ROMFS_MISSING
+    if (sz.size < dynamic_image_min)
+        rt_fatal("RomFS image %s has %llu bytes, index requires at least %llu", image_file,
+                 (unsigned long long)sz.size, (unsigned long long)dynamic_image_min);
+    rt_log("RomFS image %s: dynamic size ok (%llu bytes)", image_file, (unsigned long long)sz.size);
+#else
     if (sz.size != ROMFS_IMAGE_SIZE)
         rt_fatal("RomFS image %s has %llu bytes, the index was built for %llu", image_file,
                  (unsigned long long)sz.size, (unsigned long long)ROMFS_IMAGE_SIZE);
     rt_log("RomFS image %s: size ok (%llu bytes)", image_file, (unsigned long long)ROMFS_IMAGE_SIZE);
     verify_image(index_dir);
+#endif
     const char *mm = cfg_get("TOTK_ROMFS_MMAP");
     if (mm && strcmp(mm, "0")) {
         const void *v = plat_file_map(image);
@@ -673,7 +695,6 @@ static void init_once(void *param) {
     overlay_init();
     rt_log("RomFS ready: %llu files, %zu overlays, %zu added, %.2f s", (unsigned long long)file_count, noverlay,
            nadded, now_s() - t0);
-#endif
     return;
 }
 

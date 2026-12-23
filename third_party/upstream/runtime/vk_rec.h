@@ -15,12 +15,21 @@
 // MIT, Copyright (c) 2026 Peiikai): the driver's work behind the commands depends on nothing the replay decides next.
 #pragma once
 
-void rec_begin(VkCommandBuffer cb);   // the submitting thread, sub_lock held
-void rec_end(void);                   // waits for the recorder; no-op when rec_begin did not start it
+#define REC_MAX_WORKERS 3
+
+int rec_worker_count(void);                         // active recorder worker count (1..REC_MAX_WORKERS, 0 when off)
+void rec_begin_worker(int w, VkCommandBuffer cb);   // start recording cb on worker w (sub_lock held)
+void rec_begin(VkCommandBuffer cb);                 // the submitting thread, sub_lock held (worker 0)
+void rec_end(void);                                 // waits for the active worker; no-op when not recording
 // The end of part cb: the breadcrumb crumb (0: none, vk_crumbs.c), then vkEndCommandBuffer, both made by the recorder
 // when it records cb, and the wait for it (1); otherwise rec_end and the breadcrumb, and the caller ends cb (0).
 int rec_end_cb(VkCommandBuffer cb, int crumb, uint64_t n);
-void rec_drain(void);                 // waits until the recorder made every call queued so far
+// Asynchronous end of part cb: enqueues crumb + vkEndCommandBuffer on the active worker and detaches immediately
+// without waiting, so the next submission part can record concurrently on another worker.
+int rec_end_cb_async(VkCommandBuffer cb, int crumb, uint64_t n);
+void rec_drain(void);                 // waits until the active recorder made every call queued so far
+void rec_drain_worker(int wi);        // waits until worker wi finished all queued packets (including async ends)
+void rec_drain_all(void);             // waits until all workers finished all queued packets
 void rec_stats_log(void);             // TOTK_TRACE=perf: packets, bytes, drains and waits since the last call
 
 // Extension commands called through device function pointers.

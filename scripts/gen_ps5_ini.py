@@ -102,7 +102,7 @@ def generate_ps5_ini(
         upscaler_value = "fsr1"
         fg_value = "off"
         fg_by_value = "builtin"
-        vk_present_value = "fifo"
+        vk_present_value = "mailbox"
         fps_limit_value = str(hz)
 
     lines = [
@@ -136,10 +136,11 @@ def generate_ps5_ini(
         "",
         "[performance]",
         "async_preempt = 0",
+        "replay_async = 1",
         "replay_threads = 0",
         "gpl = 0",
         "pipe_sync = 1",
-        "feedback = restart",
+        "feedback = layout",
         "astc_bc = 1",
         "astc_bc1 = 1",
         "vk_subgroup_pin = 1",

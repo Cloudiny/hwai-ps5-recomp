@@ -25,7 +25,7 @@
 #define WEAK __attribute__((weak))
 
 typedef struct { uint64_t fence; void (*fn)(void *); void *arg; } Pending;
-typedef struct { VkCommandBuffer cb; uint64_t fence; } CmdSlot;   // reusable once the timeline reached fence
+typedef struct { VkCommandBuffer cb; uint64_t fence; int pool_idx; } CmdSlot;   // reusable once the timeline reached fence
 
 static PlatMutex start_lock = PLAT_MUTEX_INIT;
 static int started;
@@ -34,10 +34,15 @@ static PlatThread *completion_thread;
 // Submissions: one at a time, so timeline values are signalled in the order they are handed out.
 static PlatMutex sub_lock = PLAT_MUTEX_INIT;
 static VkCommandPool cmd_pool;
+static VkCommandPool rec_pools[REC_MAX_WORKERS];
 static CmdSlot *slots;
 static int nslots;
 static int cur_slot;          // the slot vk_sync_submit records into now (an index: take_slot may move slots)
+static int cur_rec_w;         // active recorder worker index (0..REC_MAX_WORKERS-1)
 static uint64_t cur_fence;    // the value of the submission being recorded
+#define MAX_PENDING_CBS 256
+static VkCommandBuffer pending_cbs[MAX_PENDING_CBS];
+static int npending_cbs;
 
 // Shared with the completion thread (st_lock).
 static PlatMutex st_lock = PLAT_MUTEX_INIT;
@@ -372,6 +377,10 @@ void vk_sync_start(void) {
                                       .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT,
                                       .queueFamilyIndex = c->gfx_family};
         if (vkCreateCommandPool(c->device, &pi, NULL, &cmd_pool) != VK_SUCCESS) rt_fatal("vk: submission command pool");
+        for (int w = 0; w < REC_MAX_WORKERS; w++) {
+            if (vkCreateCommandPool(c->device, &pi, NULL, &rec_pools[w]) != VK_SUCCESS)
+                rt_fatal("vk: recorder command pool %d", w);
+        }
         if (!ts_state && perf_gpu_timing()) ts_setup(c);
         perf_gpu_stats = gpu_stats;
         uint64_t now = 0;
@@ -398,11 +407,11 @@ void vk_sync_start(void) {
 
 // The index of a command buffer the GPU no longer uses, claimed for value `fence`. Called with sub_lock held; may move
 // slots[].
-static int claim_slot(VkCtx *c, uint64_t fence) {
+static int claim_slot_for(VkCtx *c, uint64_t fence, int pool_idx) {
     uint64_t gpu = 0;
     vkGetSemaphoreCounterValue(c->device, c->timeline, &gpu);
     for (int i = 0; i < nslots; i++)
-        if (slots[i].fence <= gpu) {
+        if (slots[i].pool_idx == pool_idx && slots[i].fence <= gpu) {
             slots[i].fence = fence;
             return i;
         }
@@ -410,15 +419,21 @@ static int claim_slot(VkCtx *c, uint64_t fence) {
     if (!n) rt_fatal("vk: out of memory (command buffers)");
     slots = n;
     CmdSlot *s = &slots[nslots];
-    VkCommandBufferAllocateInfo ai = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, .commandPool = cmd_pool,
+    VkCommandPool pool = (pool_idx >= 0 && pool_idx < REC_MAX_WORKERS) ? rec_pools[pool_idx] : cmd_pool;
+    VkCommandBufferAllocateInfo ai = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, .commandPool = pool,
                                       .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY, .commandBufferCount = 1};
     if (vkAllocateCommandBuffers(c->device, &ai, &s->cb) != VK_SUCCESS) rt_fatal("vk: command buffer allocation");
     s->fence = fence;
+    s->pool_idx = pool_idx;
     return nslots++;
 }
 
-static CmdSlot *take_slot(VkCtx *c, uint64_t fence) {
-    cur_slot = claim_slot(c, fence);
+static int claim_slot(VkCtx *c, uint64_t fence) {
+    return claim_slot_for(c, fence, -1);
+}
+
+static CmdSlot *take_slot_for(VkCtx *c, uint64_t fence, int pool_idx) {
+    cur_slot = claim_slot_for(c, fence, pool_idx);
     return &slots[cur_slot];
 }
 
@@ -441,50 +456,71 @@ static VkCommandBuffer prologue(VkCtx *c, uint64_t fence) {
     return cb;
 }
 
-static VkCommandBuffer split_impl(int wait) {
-    VkCtx *c = vk_ctx();
-    VkFence prefix = VK_NULL_HANDLE;
-    if (wait) {
-        VkFenceCreateInfo fi = {.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
-        if (vkCreateFence(c->device, &fi, NULL, &prefix) != VK_SUCCESS) rt_fatal("vk: prefix fence allocation");
+static void flush_pending_batch(VkCtx *c, uint64_t fence, VkFence wait_fence, int signal_timeline) {
+    rec_drain_all();
+    vk_upload_flush(0);
+    VkCommandBuffer pro = prologue(c, fence);
+    VkCommandBufferSubmitInfo cbi[MAX_PENDING_CBS + 1];
+    uint32_t ncb = 0;
+    if (pro) {
+        cbi[ncb++] = (VkCommandBufferSubmitInfo){.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = pro};
     }
-    VkCommandBuffer cb = slots[cur_slot].cb;
-    ts_end(cb, cur_fence);
-    if (!rec_end_cb(cb, 0, 0)) vkEndCommandBuffer(cb);   // every command of the part is in cb, ended by its recorder
-    vk_upload_flush(0);   // the uploads this part asked for precede it in queue order
-    VkCommandBuffer pro = prologue(c, cur_fence);
-    VkCommandBufferSubmitInfo cbi[2] = {{.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = pro},
-                                        {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = cb}};
-    VkSubmitInfo2 si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2, .commandBufferInfoCount = pro ? 2 : 1,
-                        .pCommandBufferInfos = pro ? cbi : cbi + 1};
+    for (int i = 0; i < npending_cbs; i++) {
+        cbi[ncb++] = (VkCommandBufferSubmitInfo){.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = pending_cbs[i]};
+    }
+    npending_cbs = 0;
+    VkSemaphoreSubmitInfo sig = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, .semaphore = c->timeline,
+                                 .value = fence, .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT};
+    VkSubmitInfo2 si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2,
+                        .commandBufferInfoCount = ncb,
+                        .pCommandBufferInfos = ncb ? cbi : NULL,
+                        .signalSemaphoreInfoCount = signal_timeline ? 1u : 0u,
+                        .pSignalSemaphoreInfos = signal_timeline ? &sig : NULL};
     vk_queue_lock();
-    VkResult r = vkQueueSubmit2(c->gfx_queue, 1, &si, prefix);
+    VkResult r = vkQueueSubmit2(c->gfx_queue, 1, &si, wait_fence);
     vk_queue_unlock();
     if (r != VK_SUCCESS) {
         vk_device_fault_report(r);
-        rt_fatal("vk: vkQueueSubmit2 of a part of value %llu failed (%d)", (unsigned long long)cur_fence, (int)r);
+        rt_fatal("vk: vkQueueSubmit2 of value %llu failed (%d)", (unsigned long long)fence, (int)r);
     }
-    if (wait) {
-        // The full submission's timeline value is not signalled yet. Wait only for this prefix, without running its
-        // final completion callbacks or releasing the resources/command slots protected by cur_fence.
-        __atomic_store_n(&g_sub_stage, 6, __ATOMIC_RELAXED);
-        uint64_t t0 = perf_begin();
-        r = vkWaitForFences(c->device, 1, &prefix, VK_TRUE, UINT64_MAX);
-        perf_end(PERF_FENCE, t0);
-        perf_gpu_wait(t0);
-        if (r != VK_SUCCESS) {
-            vk_device_fault_report(r);
-            rt_fatal("vk: wait for a prefix of value %llu failed (%d)", (unsigned long long)cur_fence, (int)r);
+}
+
+static VkCommandBuffer split_impl(int wait) {
+    VkCtx *c = vk_ctx();
+    VkCommandBuffer cb = slots[cur_slot].cb;
+    ts_end(cb, cur_fence);
+    if (!rec_end_cb_async(cb, 0, 0)) vkEndCommandBuffer(cb);
+    if (npending_cbs < MAX_PENDING_CBS) pending_cbs[npending_cbs++] = cb;
+    if (wait || npending_cbs >= MAX_PENDING_CBS) {
+        VkFence prefix = VK_NULL_HANDLE;
+        if (wait) {
+            VkFenceCreateInfo fi = {.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+            if (vkCreateFence(c->device, &fi, NULL, &prefix) != VK_SUCCESS) rt_fatal("vk: prefix fence allocation");
         }
-        vkDestroyFence(c->device, prefix, NULL);
+        flush_pending_batch(c, cur_fence, prefix, 0);
+        if (wait) {
+            __atomic_store_n(&g_sub_stage, 6, __ATOMIC_RELAXED);
+            uint64_t t0 = perf_begin();
+            VkResult r = vkWaitForFences(c->device, 1, &prefix, VK_TRUE, UINT64_MAX);
+            perf_end(PERF_FENCE, t0);
+            perf_gpu_wait(t0);
+            if (r != VK_SUCCESS) {
+                vk_device_fault_report(r);
+                rt_fatal("vk: wait for a prefix of value %llu failed (%d)", (unsigned long long)cur_fence, (int)r);
+            }
+            vkDestroyFence(c->device, prefix, NULL);
+        }
     }
-    CmdSlot *s = take_slot(c, cur_fence);   // the submitted part keeps its slot until the value is reached
+    int nw = rec_worker_count();
+    cur_rec_w = (cur_rec_w + 1) % nw;
+    rec_drain_worker(cur_rec_w);
+    CmdSlot *s = take_slot_for(c, cur_fence, cur_rec_w);
     VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
                                    .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
     vkBeginCommandBuffer(s->cb, &bi);
     vk_crumb(s->cb, VK_CRUMB_SUBMIT, cur_fence);
     ts_begin(s->cb);
-    rec_begin(s->cb);
+    rec_begin_worker(cur_rec_w, s->cb);
     return s->cb;
 }
 
@@ -516,44 +552,28 @@ uint64_t vk_sync_submit_record(VkSyncRecordFn record, void *context, uint64_t su
     // submission, including every split part, before the first command can reference those objects.
     vk_mem_protect_until(fence);
     __atomic_store_n(&g_sub_stage, 1, __ATOMIC_RELAXED);
-    CmdSlot *s = take_slot(c, fence);
+    npending_cbs = 0;
+    cur_rec_w = 0;
+    rec_drain_worker(0);
+    CmdSlot *s = take_slot_for(c, fence, 0);
     VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
                                    .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
     uint64_t t0 = perf_begin();
     vkBeginCommandBuffer(s->cb, &bi);
     vk_crumb(s->cb, VK_CRUMB_SUBMIT, fence);
     ts_begin(s->cb);
-    rec_begin(s->cb);
+    rec_begin_worker(0, s->cb);
     __atomic_store_n(&g_sub_stage, 2, __ATOMIC_RELAXED);
     int recorded = record(s->cb, fence, submitted_ticks, context);
     s = &slots[cur_slot];   // the last part (vk_sync_split)
     if (recorded) ts_end(s->cb, fence);
     else ts_drop();
-    // The recorder is done with the part: the end-of-submission crumb, then the end, by the recorder when it records.
-    if (!rec_end_cb(s->cb, VK_CRUMB_SUBMIT_END, fence)) vkEndCommandBuffer(s->cb);
-    perf_replay(t0);
-    // After the recording: the uploads it asked for (and every earlier one) precede it in queue order.
+    // End the last part asynchronously, then drain all 3 parallel workers and submit the entire batch in ONE vkQueueSubmit2.
+    if (!rec_end_cb_async(s->cb, VK_CRUMB_SUBMIT_END, fence)) vkEndCommandBuffer(s->cb);
+    if (recorded && npending_cbs < MAX_PENDING_CBS) pending_cbs[npending_cbs++] = s->cb;
     __atomic_store_n(&g_sub_stage, 3, __ATOMIC_RELAXED);
-    vk_upload_flush(0);
-    __atomic_store_n(&g_sub_stage, 4, __ATOMIC_RELAXED);
-    VkCommandBuffer pro = prologue(c, fence);
-    s = &slots[cur_slot];
-    VkCommandBufferSubmitInfo cbi[2] = {{.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = pro},
-                                        {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = s->cb}};
-    VkSemaphoreSubmitInfo sig = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, .semaphore = c->timeline,
-                                 .value = fence, .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT};
-    VkSubmitInfo2 si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2,
-                        .commandBufferInfoCount = (pro ? 1u : 0u) + (recorded ? 1u : 0u),
-                        .pCommandBufferInfos = pro ? cbi : cbi + 1, .signalSemaphoreInfoCount = 1,
-                        .pSignalSemaphoreInfos = &sig};
-    __atomic_store_n(&g_sub_stage, 5, __ATOMIC_RELAXED);
-    vk_queue_lock();
-    VkResult r = vkQueueSubmit2(c->gfx_queue, 1, &si, VK_NULL_HANDLE);
-    vk_queue_unlock();
-    if (r != VK_SUCCESS) {
-        vk_device_fault_report(r);
-        rt_fatal("vk: vkQueueSubmit2 of value %llu failed (%d)", (unsigned long long)fence, (int)r);
-    }
+    flush_pending_batch(c, fence, VK_NULL_HANDLE, 1);
+    perf_replay(t0);
     s->fence = recorded ? fence : 0;
     plat_mutex_lock(&st_lock);
     __atomic_store_n(&issued, fence, __ATOMIC_RELEASE);
@@ -658,6 +678,10 @@ void vk_sync_shutdown(void) {
         plat_mutex_lock(&sub_lock);
         VkCtx *c = vk_ctx();
         if (c && cmd_pool) vkDestroyCommandPool(c->device, cmd_pool, NULL);
+        for (int w = 0; w < REC_MAX_WORKERS; w++) {
+            if (c && rec_pools[w]) vkDestroyCommandPool(c->device, rec_pools[w], NULL);
+            rec_pools[w] = VK_NULL_HANDLE;
+        }
         perf_gpu_stats = NULL;
         if (c && ts_pool) vkDestroyQueryPool(c->device, ts_pool, NULL);
         ts_pool = VK_NULL_HANDLE;

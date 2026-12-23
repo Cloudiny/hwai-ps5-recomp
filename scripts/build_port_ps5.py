@@ -723,7 +723,7 @@ def build_ninja_for_chunks(
         *(cmd_arg(d) for d in build_runtime_ps5.port_c_defines()),
         "-march=znver2",
         "-ffp-contract=off",
-        "-Os",
+        "-O2",
         "-fno-asynchronous-unwind-tables",
         "-fno-unwind-tables",
         "-ffunction-sections",
@@ -840,6 +840,7 @@ def link_and_package(
             str(KIT_DIR / "link" / "native"),
         ]
         + [place(a) for a in lk["flags"]]
+        + list(build_runtime_ps5.PS5_LOWLEVEL_WRAP_FLAGS)
         + [
             "--version-script",
             str(KIT_DIR / "link" / "native" / "app-symbols.map"),
@@ -962,7 +963,10 @@ def link_and_package(
     param["conceptId"] = concept_digits[-5:]
     param["contentId"] = build_smoke_ps5.format_content_id(TITLE_ID, PORT_SLUG)
     param["attribute3"] = 0x140040
-    param.setdefault("kernel", {})["flexibleMemorySize"] = FLEXIBLE_MEMORY_BYTES
+    kernel_cfg = param.setdefault("kernel", {})
+    kernel_cfg["flexibleMemorySize"] = FLEXIBLE_MEMORY_BYTES
+    kernel_cfg["cpuPageTableSize"] = 134217728
+    kernel_cfg["gpuPageTableSize"] = 67108864
     suffix = " (Headless)" if mode == "headless" else ""
     param["localizedParameters"] = {
         "defaultLanguage": "en-US",
