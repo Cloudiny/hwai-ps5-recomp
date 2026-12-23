@@ -52,6 +52,7 @@ def generate_ps5_ini(
     hz: int = 60,
     frame_gen: str = "fsr3",
     *,
+    window_size: str | None = None,
     packed_romfs: bool = True,
     xlate_id: str | None = None,
     storage_root: str = "/data",
@@ -60,6 +61,9 @@ def generate_ps5_ini(
     """Render a hardware-safe PS5 runtime INI string."""
     if res not in VALID_RES:
         raise ValueError(f"Unsupported --res {res!r}; expected one of {VALID_RES}")
+    resolved_window_size = window_size if window_size is not None else res
+    if resolved_window_size not in VALID_RES:
+        raise ValueError(f"Unsupported --window-size {resolved_window_size!r}; expected one of {VALID_RES}")
     if hz not in VALID_HZ:
         raise ValueError(f"Unsupported --hz {hz!r}; expected one of {VALID_HZ}")
     if frame_gen not in VALID_FRAME_GEN:
@@ -99,7 +103,7 @@ def generate_ps5_ini(
         vk_present_value = "mailbox"
         fps_limit_value = "60" if hz == 120 else "30"
     else:
-        upscaler_value = "fsr1"
+        upscaler_value = "fsr"
         fg_value = "off"
         fg_by_value = "builtin"
         vk_present_value = "mailbox"
@@ -117,7 +121,7 @@ def generate_ps5_ini(
         "fullscreen = 1",
         "splash = 0",
         "console = 0",
-        f"window_size = {res}",
+        f"window_size = {resolved_window_size}",
         f"output_res = {res}",
         f"scene_res = {res}",
         f"upscaler = {upscaler_value}",
@@ -171,6 +175,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=f"Generate {INI_NAME} from verified PS5 Vulkan caps.")
     parser.add_argument("--caps", type=Path, default=DEFAULT_CAPS_PATH)
     parser.add_argument("--res", choices=VALID_RES, default="2560x1440")
+    parser.add_argument("--window-size", choices=VALID_RES, default=None)
     parser.add_argument("--hz", type=int, choices=VALID_HZ, default=60)
     parser.add_argument("--frame-gen", choices=VALID_FRAME_GEN, default="fsr3")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT_PATH)
@@ -188,6 +193,7 @@ def main(argv: list[str] | None = None) -> int:
         res=args.res,
         hz=args.hz,
         frame_gen=args.frame_gen,
+        window_size=args.window_size,
         packed_romfs=args.packed_romfs,
         xlate_id=args.xlate_id,
         storage_root=args.storage,
