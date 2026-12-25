@@ -1,6 +1,6 @@
 {
   "slug": "hwai",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "title": "Hyrule Warriors: Age of Imprisonment",
   "app_name": "PS5HwaiBuilder",
   "title_id": "PPSA99202",
@@ -21,6 +21,8 @@
   "supports_fps_hud": true,
   "supports_hud_position": false,
   "default_res": "3840x2160",
+  "default_render_res": "2560x1440",
+  "default_upscaler": "fsr1",
   "default_fps_cap": 60,
   "default_framegen": "off",
   "default_fps_hud": true,

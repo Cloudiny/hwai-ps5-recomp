@@ -222,15 +222,23 @@ def stage_appdir(
             _copy_isolated_headers(headers_src, share_root / "build" / "ps5-headers")
 
     if bundle_xlate:
-        xlate_bin = PROJECT_ROOT / "build" / "xlate" / XLATE_BIN_NAME
-        xlate_id = PROJECT_ROOT / "build" / "xlate" / f"{XLATE_BIN_NAME}.id"
-        prep_bin = PROJECT_ROOT / "build" / "xlate" / "ps5_shader_prep"
-        if xlate_bin.is_file():
+        xlate_src_dir = PROJECT_ROOT / "build" / "xlate"
+        xlate_bin = next(
+            (p for p in (xlate_src_dir / XLATE_BIN_NAME, xlate_src_dir / "totk_xlate") if p.is_file()),
+            None,
+        )
+        xlate_id = next(
+            (p for p in (xlate_src_dir / f"{XLATE_BIN_NAME}.id", xlate_src_dir / "totk_xlate.id") if p.is_file()),
+            None,
+        )
+        prep_bin = xlate_src_dir / "ps5_shader_prep"
+        if xlate_bin is not None or prep_bin.is_file():
             xlate_dst = share_root / "build" / "xlate"
             xlate_dst.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(xlate_bin, xlate_dst / XLATE_BIN_NAME)
-            (xlate_dst / XLATE_BIN_NAME).chmod(0o755)
-            if xlate_id.is_file():
+            if xlate_bin is not None:
+                shutil.copy2(xlate_bin, xlate_dst / xlate_bin.name)
+                (xlate_dst / xlate_bin.name).chmod(0o755)
+            if xlate_id is not None:
                 shutil.copy2(xlate_id, xlate_dst / f"{XLATE_BIN_NAME}.id")
             if prep_bin.is_file():
                 shutil.copy2(prep_bin, xlate_dst / "ps5_shader_prep")

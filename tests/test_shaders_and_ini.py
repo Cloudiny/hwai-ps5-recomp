@@ -125,3 +125,120 @@ def test_preflight_audit_detects_nvn2_and_scenario(tmp_path: Path) -> None:
     assert report["verdict"] == "HIGH_VIABILITY"
     assert report["exefs"]["markers"]["nvn2_switch2"] is True
     assert "Scenario A" in report["recommended_scenario"]
+
+
+def test_resolve_shader_workers_caps_by_env_and_mem() -> None:
+    gib = 1 << 30
+    # 12 cores + plenty of RAM -> 6 workers (CPU cap)
+    assert prepare_ps5_shaders._resolve_shader_workers(cpu=12, mem_available_bytes=32 * gib, env_override="") == 6
+    # 12 cores + WSL2 ~6.9 GiB -> 3 workers (1.8 GiB/worker cap)
+    assert prepare_ps5_shaders._resolve_shader_workers(cpu=12, mem_available_bytes=int(6.9 * gib), env_override="") == 3
+    # Very low RAM -> floor at 1
+    assert prepare_ps5_shaders._resolve_shader_workers(cpu=12, mem_available_bytes=int(1.2 * gib), env_override="") == 1
+    # PS5_SHADER_WORKERS caps below RAM/CPU
+    assert prepare_ps5_shaders._resolve_shader_workers(cpu=12, mem_available_bytes=32 * gib, env_override="2") == 2
+    # RAM still caps even if PS5_SHADER_WORKERS is higher
+    assert prepare_ps5_shaders._resolve_shader_workers(cpu=12, mem_available_bytes=int(3.9 * gib), env_override="6") == 2
+    # Invalid override ignored gracefully
+    assert prepare_ps5_shaders._resolve_shader_workers(cpu=12, mem_available_bytes=32 * gib, env_override="bad") == 6
+
+
+def test_prepare_offline_retries_single_worker_on_sigkill(tmp_path: Path, monkeypatch: object) -> None:
+    import subprocess
+
+    romfs = tmp_path / "romfs"
+    romfs.mkdir()
+    (romfs / "romfs.bin").write_bytes(b"\x00" * 16)
+    (romfs / "index.json").write_text(json.dumps({"status": "pass", "files": []}), encoding="utf-8")
+
+    xlate_dir = tmp_path / "xlate"
+    xlate_dir.mkdir()
+    xlate_bin = xlate_dir / XLATE_BIN_NAME
+    xlate_bin.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    xlate_bin.chmod(0o755)
+    (xlate_dir / f"{XLATE_BIN_NAME}.id").write_text("a" * 64 + "\n", encoding="ascii")
+
+    prep_bin = xlate_dir / "ps5_shader_prep"
+    prep_bin.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    prep_bin.chmod(0o755)
+
+    out_dir = tmp_path / "shader-cache"
+    seed_dir = tmp_path / "shaders-nvn2"
+    seed_dir.mkdir()
+    (seed_dir / "seed-nvn2.bin").write_bytes(b"DKBN2SD1" + struct.pack("<I", 0) + b"\x00" * 16)
+
+    monkeypatch.setattr(prepare_ps5_shaders, "_ensure_ps5_shader_prep", lambda *a, **kw: prep_bin)  # type: ignore[attr-defined]
+    monkeypatch.setattr(prepare_ps5_shaders, "_resolve_shader_workers", lambda *a, **kw: 4)  # type: ignore[attr-defined]
+    monkeypatch.setattr(  # type: ignore[attr-defined]
+        prepare_ps5_shaders,
+        "pack_ps5_shader_cache",
+        lambda **kw: {"status": "ok"},
+    )
+    monkeypatch.setattr(prepare_ps5_shaders, "PROJECT_ROOT", tmp_path)  # type: ignore[attr-defined]
+
+    calls: list[list[str]] = []
+
+    def fake_run(cmd: list[str], env: dict[str, str] | None = None, check: bool = False) -> subprocess.CompletedProcess[str]:
+        calls.append(list(cmd))
+        rc = -9 if len(calls) == 1 else 0
+        return subprocess.CompletedProcess(cmd, rc)
+
+    monkeypatch.setattr(prepare_ps5_shaders.subprocess, "run", fake_run)  # type: ignore[attr-defined]
+
+    caps = {"title_id": "PPSA99202", "vk_caps": {"float64": 1, "sbuf_align": 0, "subgroup": [64, 32, 32, 64], "gather_bits": 8}}
+    res = prepare_ps5_shaders.prepare_offline_ps5_shader_cache(
+        romfs_dir=romfs,
+        out_dir=out_dir,
+        caps=caps,
+        xlate_dir=xlate_dir,
+    )
+    assert res == {"status": "ok"}
+    assert len(calls) == 2
+    assert calls[0][2:4] == ["4", "4"]
+    assert calls[1][2:4] == ["1", "1"]
+
+
+def test_prepare_offline_fails_fast_when_shader_prep_missing(tmp_path: Path, monkeypatch: object) -> None:
+    import pytest
+
+    romfs = tmp_path / "romfs"
+    romfs.mkdir()
+    (romfs / "romfs.bin").write_bytes(b"\x00" * 16)
+    (romfs / "index.json").write_text(json.dumps({"status": "pass", "files": []}), encoding="utf-8")
+
+    xlate_dir = tmp_path / "xlate"
+    xlate_dir.mkdir()
+    xlate_bin = xlate_dir / XLATE_BIN_NAME
+    xlate_bin.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    xlate_bin.chmod(0o755)
+    (xlate_dir / f"{XLATE_BIN_NAME}.id").write_text("a" * 64 + "\n", encoding="ascii")
+
+    seed_dir = tmp_path / "shaders-nvn2"
+    seed_dir.mkdir()
+    (seed_dir / "seed-nvn2.bin").write_bytes(b"DKBN2SD1" + struct.pack("<I", 10) + b"\x00" * 16)
+
+    monkeypatch.setattr(prepare_ps5_shaders, "_ensure_ps5_shader_prep", lambda *a, **kw: None)  # type: ignore[attr-defined]
+    monkeypatch.setattr(prepare_ps5_shaders, "PROJECT_ROOT", tmp_path)  # type: ignore[attr-defined]
+
+    caps = {"title_id": "PPSA99202", "vk_caps": {"float64": 1, "sbuf_align": 0, "subgroup": [64, 32, 32, 64], "gather_bits": 8}}
+    with pytest.raises(RuntimeError, match="ps5_shader_prep helper binary is missing"):
+        prepare_ps5_shaders.prepare_offline_ps5_shader_cache(
+            romfs_dir=romfs,
+            out_dir=tmp_path / "shader-cache",
+            caps=caps,
+            xlate_dir=xlate_dir,
+        )
+
+
+def test_ensure_ps5_shader_prep_uses_bundled_default_xlate_dir(tmp_path: Path, monkeypatch: object) -> None:
+    bundled_dir = tmp_path / "bundled_xlate"
+    bundled_dir.mkdir()
+    bundled_prep = bundled_dir / "ps5_shader_prep"
+    bundled_prep.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    bundled_prep.chmod(0o755)
+
+    monkeypatch.setattr(prepare_ps5_shaders, "DEFAULT_XLATE_DIR", bundled_dir)  # type: ignore[attr-defined]
+    monkeypatch.setattr(prepare_ps5_shaders, "PROJECT_ROOT", tmp_path)  # type: ignore[attr-defined]
+
+    resolved = prepare_ps5_shaders._ensure_ps5_shader_prep(tmp_path / "other_xlate", lambda _: None)
+    assert resolved == bundled_prep

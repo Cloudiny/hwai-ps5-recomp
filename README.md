@@ -11,7 +11,7 @@ Native PlayStation 5 (Fat / Slim, Mesa RADV NAVI21 Vulkan 1.4, `VK_KHR_display`)
 ## Quick Start — Desktop Builder (Windows 10/11 & Linux)
 
 - **Windows 10 / 11:** Download and launch **[`PS5RecompHub` (`Cloudiny/ps5-recomp-windows`)](https://github.com/Cloudiny/ps5-recomp-windows/releases)** (one universal offline WSL2 + `ps5-kit-v1` hub for all Cloudiny PS5 ports), select **`PPSA99202` — Hyrule Warriors: Age of Imprisonment**, and click **Launch →**.
-- **Linux (`x86_64`):** Download **`PS5HwaiBuilder-v0.3.4-linux-x64.AppImage`** from [Releases](https://github.com/Cloudiny/hwai-ps5-recomp/releases) (or launch it through [`PS5RecompHub`](https://github.com/Cloudiny/ps5-recomp-windows/releases)).
+- **Linux (`x86_64`):** Download **`PS5HwaiBuilder-v0.3.5-linux-x64.AppImage`** from [Releases](https://github.com/Cloudiny/hwai-ps5-recomp/releases) (or launch it through [`PS5RecompHub`](https://github.com/Cloudiny/ps5-recomp-windows/releases)).
 
 > **ES:** En **Windows 10/11**, usa el hub universal **[`PS5RecompHub`](https://github.com/Cloudiny/ps5-recomp-windows/releases)**, elige **`PPSA99202`** y haz clic en **Launch →** (descarga y verifica por SHA-256 el `.AppImage` de este repositorio automáticamente). En **Linux**, ejecuta directamente el `.AppImage` de [Releases](https://github.com/Cloudiny/hwai-ps5-recomp/releases) o ábrelo desde el mismo hub.
 
@@ -109,7 +109,7 @@ python3 scripts/make_appimage.py
 python3 -m builder.cli --help
 ```
 
-*(This port is headless (`has_gui: false`) and uses **[`PS5RecompHub`](https://github.com/Cloudiny/ps5-recomp-windows/releases)** for the UI on both Windows 10/11 and Linux — `PS5RecompHub` automatically downloads and runs `PS5HwaiBuilder-v0.3.4-linux-x64.AppImage` from [GitHub Releases](https://github.com/Cloudiny/hwai-ps5-recomp/releases).)*
+*(This port is headless (`has_gui: false`) and uses **[`PS5RecompHub`](https://github.com/Cloudiny/ps5-recomp-windows/releases)** for the UI on both Windows 10/11 and Linux — `PS5RecompHub` automatically downloads and runs `PS5HwaiBuilder-v0.3.5-linux-x64.AppImage` from [GitHub Releases](https://github.com/Cloudiny/hwai-ps5-recomp/releases).)*
 
 ### Windows 10/11 Setup & Usage (via Universal `PS5RecompHub`)
 

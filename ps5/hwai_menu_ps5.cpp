@@ -35,7 +35,6 @@ void vk_queue_lock(void);
 void vk_queue_unlock(void);
 int vk_fg_hud_stats(float *shown_fps, float *made_fps);
 int port_pad_slot_connected(int slot);
-int32_t sceSystemServiceParamGetInt(int32_t paramId, int32_t *value) __attribute__((weak));
 }
 
 /* Upstream cfg.c expects its internal 5-char key prefix when calling cfg_value/cfg_set. */
@@ -54,29 +53,6 @@ static const char *cfg_v(const char *bare) {
 static void cfg_s(const char *bare, const char *val) {
     char k[64];
     cfg_set(cfg_k(k, bare), val);
-}
-
-/* ---- PS5 System Language Detection (ES / EN) ---- */
-static int g_lang_cached = -1;
-static int is_es(void) {
-    if (g_lang_cached >= 0) return g_lang_cached;
-    const char *lang_cfg = cfg_v("LANG");
-    if (lang_cfg && (strncmp(lang_cfg, "es", 2) == 0)) {
-        g_lang_cached = 1;
-        return 1;
-    }
-    if (lang_cfg && (strncmp(lang_cfg, "en", 2) == 0)) {
-        g_lang_cached = 0;
-        return 0;
-    }
-    int32_t sys_lang = 1;
-    if (sceSystemServiceParamGetInt && sceSystemServiceParamGetInt(1, &sys_lang) == 0) {
-        /* PS5 system language: 4 = Spanish (Spain), 20 = Spanish (Latin America). */
-        g_lang_cached = (sys_lang == 4 || sys_lang == 20) ? 1 : 0;
-        return g_lang_cached;
-    }
-    g_lang_cached = 1;
-    return 1;
 }
 
 /* ---- Zonai Palette (shared with PS5HwaiBuilder GUI) ---- */
@@ -329,7 +305,6 @@ static void draw_zonai_fps_hud(const MenuTarget *t, int mode, float s) {
     const float disp_fps = fg_boosting ? fg_shown : fps;
     char fg_tag[16];
     fg_mode_tag(fg_mode, fg_tag);
-    const int es = is_es();
 
     ImDrawList *dl = ImGui::GetForegroundDrawList();
     const float pad = 20.0f * s;
@@ -428,8 +403,7 @@ static void draw_zonai_fps_hud(const MenuTarget *t, int mode, float s) {
     char l1[128], l2[128], l3[128];
     snprintf(l1, sizeof(l1), "Frame: %.1f ms (max %.1f)  |  GPU: %.1f ms  |  Replay: %.1f ms",
              ms, ps.frame_ms_max, ps.gpu_ms >= 0.0f ? ps.gpu_ms : 0.0f, ps.replay_ms);
-    snprintf(l2, sizeof(l2), es ? "DMEM Libre: %u MiB  |  FMEM Libre: %u MiB"
-                                : "DMEM Free: %u MiB  |  FMEM Free: %u MiB",
+    snprintf(l2, sizeof(l2), "DMEM Free: %u MiB  |  FMEM Free: %u MiB",
              dmem_free_mib, fmem_free_mib);
     if (fg_boosting) {
         snprintf(l3, sizeof(l3), "%s  |  %s: %.0f -> %.0f FPS (+%.0f gen)",
@@ -448,8 +422,7 @@ static void draw_zonai_fps_hud(const MenuTarget *t, int mode, float s) {
     dl->AddText(g_font_main, 18.0f * s, ImVec2(p0.x + 16.0f * s, y + lh * 2.0f),
                 fg_boosting ? COL_GOLD_GLOW : COL_SAGE_MUTED, l3);
     dl->AddText(g_font_main, 16.5f * s, ImVec2(p0.x + 16.0f * s, p1.y - 26.0f * s), COL_GOLD_DIM,
-                es ? "L3 + R3: Cambiar / Ocultar   |   Touchpad + Options: Menu PS5"
-                   : "L3 + R3: Cycle / Hide   |   Touchpad + Options: PS5 Menu");
+                "L3 + R3: Cycle / Hide   |   Touchpad + Options: PS5 Menu");
 }
 
 /* ---- Minimalist Single-Panel PS5-Only Menu Data Model ---- */
@@ -471,62 +444,53 @@ enum {
 };
 
 struct ChoiceRow {
-    const char *label_es;
-    const char *label_en;
+    const char *label;
     const char *cfg_key;
     const char *values[8];
-    const char *disp_es[8];
-    const char *disp_en[8];
+    const char *disp[8];
     int count;
     int restart;
 };
 
 static const ChoiceRow kRowFpsCap = {
-    "Límite de FPS", "Frame Rate Cap", "FPS_LIMIT",
+    "Frame Rate Cap", "FPS_LIMIT",
     {"60", "30"},
-    {"60 FPS", "30 FPS"},
     {"60 FPS", "30 FPS"},
     2, 0
 };
 static const ChoiceRow kRowUpscaler = {
-    "Escalado / FSR", "Upscaling / FSR", "UPSCALER",
+    "Upscaling / FSR", "UPSCALER",
     {"fsr", "bilinear"},
-    {"AMD FSR 1", "Bilineal"},
     {"AMD FSR 1", "Bilinear"},
     2, 0
 };
 static const ChoiceRow kRowFrameGen = {
-    "Frame Generation", "Frame Generation", "FRAME_GEN",
+    "Frame Generation", "FRAME_GEN",
     {"off", "auto", "2x"},
-    {"Desactivado", "Auto (Dinámico)", "2x (Fijo)"},
     {"Off", "Auto (Dynamic)", "2x (Fixed)"},
     3, 0
 };
 static const ChoiceRow kRowHdr = {
-    "HDR10 (Reinicio)", "HDR10 (Restart)", "HDR",
+    "HDR10 (Restart)", "HDR",
     {"0", "1"},
-    {"Desactivado (SDR)", "Activado (HDR10)"},
     {"Off (SDR)", "On (HDR10)"},
     2, 1
 };
 static const ChoiceRow kRowLang = {
-    "Idioma (Reinicio)", "Language (Restart)", "LANG",
+    "Language (Restart)", "LANG",
     {"", "es-419", "es", "en-US", "fr", "de", "it", "ja"},
-    {"Automático (PS5)", "Español (LatAm)", "Español (España)", "English", "Français", "Deutsch", "Italiano", "Japanese"},
     {"Auto (PS5 System)", "Spanish (LatAm)", "Spanish (Spain)", "English", "French", "German", "Italian", "Japanese"},
     8, 1
 };
 static const ChoiceRow kRowRumble = {
-    "Vibración DualSense", "DualSense Vibration", "RUMBLE_STRENGTH",
+    "DualSense Vibration", "RUMBLE_STRENGTH",
     {"0", "50", "100", "130", "180"},
-    {"Desactivada", "Suave (50%)", "Normal (100%)", "Fuerte (130%)", "Máxima (180%)"},
     {"Off", "Light (50%)", "Normal (100%)", "Strong (130%)", "Max (180%)"},
     5, 0
 };
 static const ChoiceRow kRowMotion = {
-    "Giroscopio SixAxis", "SixAxis Gyro", "MOTION",
+    "SixAxis Gyro", "MOTION",
     {"1", "0"},
-    {"Activado", "Desactivado"},
     {"Enabled", "Disabled"},
     2, 0
 };
@@ -565,7 +529,6 @@ static void step_choice(const ChoiceRow &r, int delta) {
     int idx = find_choice_idx(r);
     idx = (idx + delta + r.count) % r.count;
     cfg_s(r.cfg_key, r.values[idx]);
-    if (strcmp(r.cfg_key, "LANG") == 0) g_lang_cached = -1;
     if (r.restart) g_restart_needed = 1;
     g_save_ok_flag = cfg_save();
 }
@@ -604,7 +567,6 @@ static void restore_ps5_defaults(void) {
     cfg_s("GPL", "0");
     cfg_s("VRAM_HEADROOM", "0");
     cfg_s("MEMORY", "import");
-    g_lang_cached = -1;
     g_restart_needed = 1;
     set_perf_mode(g_perf_mode.load(std::memory_order_relaxed));
 }
@@ -693,7 +655,6 @@ static void draw_down_arrow(ImDrawList *dl, ImVec2 c, float r, ImU32 col) {
 }
 
 static void draw_ps5_menu(const MenuTarget *t, float s) {
-    const int es = is_es();
     ImDrawList *dl = ImGui::GetForegroundDrawList();
     const float sw = (float)t->width;
     const float sh = (float)t->height;
@@ -793,97 +754,78 @@ static void draw_ps5_menu(const MenuTarget *t, float s) {
     };
 
     /* DISPLAY & PERFORMANCE */
-    draw_section(es ? "PANTALLA Y RENDIMIENTO" : "DISPLAY & PERFORMANCE");
-    static const char *const kResEs[4] = {
-        "4K FSR (1440p > 4K, Recomendado)",
-        "1440p Nativo (2560x1440)",
-        "1080p Nativo (1920x1080)",
-        "4K Nativo (3840x2160)"
-    };
-    static const char *const kResEn[4] = {
+    draw_section("DISPLAY & PERFORMANCE");
+    static const char *const kRes[4] = {
         "4K FSR (1440p > 4K, Recommended)",
         "1440p Native (2560x1440)",
         "1080p Native (1920x1080)",
         "4K Native (3840x2160)"
     };
     int ridx = detect_res_preset();
-    draw_combo(ROW_RES, es ? kResEs[ridx] : kResEn[ridx], es ? "Resolución (Reinicio)" : "Resolution (Restart)");
+    draw_combo(ROW_RES, kRes[ridx], "Resolution (Restart)");
     {
         int i = find_choice_idx(kRowFpsCap);
-        draw_combo(ROW_FPS_CAP, es ? kRowFpsCap.disp_es[i] : kRowFpsCap.disp_en[i],
-                   es ? kRowFpsCap.label_es : kRowFpsCap.label_en);
+        draw_combo(ROW_FPS_CAP, kRowFpsCap.disp[i], kRowFpsCap.label);
     }
     {
         int i = find_choice_idx(kRowUpscaler);
-        draw_combo(ROW_UPSCALER, es ? kRowUpscaler.disp_es[i] : kRowUpscaler.disp_en[i],
-                   es ? kRowUpscaler.label_es : kRowUpscaler.label_en);
+        draw_combo(ROW_UPSCALER, kRowUpscaler.disp[i], kRowUpscaler.label);
     }
-    draw_slider(ROW_SHARPNESS, current_sharpness(), es ? "Nitidez FSR" : "FSR Sharpness");
+    draw_slider(ROW_SHARPNESS, current_sharpness(), "FSR Sharpness");
     {
         int i = find_choice_idx(kRowFrameGen);
-        draw_combo(ROW_FRAME_GEN, es ? kRowFrameGen.disp_es[i] : kRowFrameGen.disp_en[i],
-                   es ? kRowFrameGen.label_es : kRowFrameGen.label_en);
+        draw_combo(ROW_FRAME_GEN, kRowFrameGen.disp[i], kRowFrameGen.label);
     }
     {
         int i = find_choice_idx(kRowHdr);
-        draw_combo(ROW_HDR, es ? kRowHdr.disp_es[i] : kRowHdr.disp_en[i],
-                   es ? kRowHdr.label_es : kRowHdr.label_en);
+        draw_combo(ROW_HDR, kRowHdr.disp[i], kRowHdr.label);
     }
     {
         int i = find_choice_idx(kRowLang);
-        draw_combo(ROW_LANG, es ? kRowLang.disp_es[i] : kRowLang.disp_en[i],
-                   es ? kRowLang.label_es : kRowLang.label_en);
+        draw_combo(ROW_LANG, kRowLang.disp[i], kRowLang.label);
     }
 
     /* CONTROLLER & MOTION */
-    draw_section(es ? "CONTROL Y MOVIMIENTO" : "CONTROLLER & MOTION");
+    draw_section("CONTROLLER & MOTION");
     {
         int i = find_choice_idx(kRowRumble);
-        draw_combo(ROW_RUMBLE, es ? kRowRumble.disp_es[i] : kRowRumble.disp_en[i],
-                   es ? kRowRumble.label_es : kRowRumble.label_en);
+        draw_combo(ROW_RUMBLE, kRowRumble.disp[i], kRowRumble.label);
     }
     {
         int i = find_choice_idx(kRowMotion);
-        draw_combo(ROW_MOTION, es ? kRowMotion.disp_es[i] : kRowMotion.disp_en[i],
-                   es ? kRowMotion.label_es : kRowMotion.label_en);
+        draw_combo(ROW_MOTION, kRowMotion.disp[i], kRowMotion.label);
     }
 
     /* FPS HUD */
-    draw_section(es ? "HUD DE FPS" : "FPS HUD");
+    draw_section("FPS HUD");
     {
         int pm = g_perf_mode.load(std::memory_order_relaxed) % 3;
-        static const char *const kHudEs[3] = {"Desactivado", "Compacto (Píldora)", "Detallado (Gráfica + DMEM)"};
-        static const char *const kHudEn[3] = {"Off", "Compact Pill", "Detailed (Graph + DMEM)"};
-        draw_combo(ROW_HUD_MODE, es ? kHudEs[pm] : kHudEn[pm],
-                   es ? "Modo HUD (L3+R3)" : "HUD Mode (L3+R3)");
+        static const char *const kHud[3] = {"Off", "Compact Pill", "Detailed (Graph + DMEM)"};
+        draw_combo(ROW_HUD_MODE, kHud[pm], "HUD Mode (L3+R3)");
     }
 
     /* SYSTEM */
-    draw_section(es ? "SISTEMA" : "SYSTEM");
-    draw_button(ROW_RESTORE, es ? "Restaurar Defaults (4K FSR)" : "Restore Defaults (4K FSR)", 0);
-    draw_button(ROW_RESUME,  es ? "Continuar Juego" : "Resume Game", 0);
-    draw_button(ROW_EXIT,    es ? "Salir a PS5 Home" : "Exit to PS5 Home", 1);
+    draw_section("SYSTEM");
+    draw_button(ROW_RESTORE, "Restore Defaults (4K FSR)", 0);
+    draw_button(ROW_RESUME,  "Resume Game", 0);
+    draw_button(ROW_EXIT,    "Exit to PS5 Home", 1);
 
     /* Status note (when saving or restart required) */
     uint64_t now = plat_now_ns();
     if (now < g_save_banner_until_ns) {
-        const char *msg = g_save_ok_flag
-                              ? (es ? "Ajustes guardados en PS5" : "Settings saved on PS5")
-                              : (es ? "Error al guardar ajustes" : "Failed to save settings");
+        const char *msg = g_save_ok_flag ? "Settings saved on PS5" : "Failed to save settings";
         dl->AddText(g_font_main, 16.0f * s, ImVec2(x0, p1.y - 58.0f * s),
                     g_save_ok_flag ? COL_JADE_BRIGHT : COL_CRIT_RED, msg);
     } else if (g_restart_needed) {
         dl->AddText(g_font_main, 15.5f * s, ImVec2(x0, p1.y - 58.0f * s), COL_WARN_AMBER,
-                    es ? "Los cambios de resolución / HDR / idioma aplican al reiniciar."
-                       : "Resolution / HDR / language changes apply on restart.");
+                    "Resolution / HDR / language changes apply on restart.");
     }
 
     /* Compact footer */
     dl->AddLine(ImVec2(x0, p1.y - 34.0f * s), ImVec2(x1, p1.y - 34.0f * s),
                 IM_COL32(158, 132, 68, 95), 1.0f * s);
     dl->AddText(g_font_main, 15.5f * s, ImVec2(x0, p1.y - 25.0f * s), COL_SAGE_MUTED,
-                es ? "Touchpad+Options: Menú  |  D-Pad: Nav  |  X: Seleccionar  |  O: Cerrar"
-                   : "Touchpad+Options: Menu  |  D-Pad: Nav  |  X: Select  |  O: Close");
+                "Touchpad+Options: Menu  |  D-Pad: Nav  |  X: Select  |  O: Close");
 }
 
 /* ---- Discrete 4.5 s Startup Toast (bottom-right, auto-fades out) ---- */

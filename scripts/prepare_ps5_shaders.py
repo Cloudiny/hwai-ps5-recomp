@@ -372,18 +372,19 @@ def _augment_seed_nvn2_with_exefs(
 
 
 def _ensure_ps5_shader_prep(xlate_dir: Path, log_cb: Callable[[str], None]) -> Path | None:
-    """Build host ps5_shader_prep helper on demand from scripts/ps5_shader_prep.c + vendored runtime."""
-    prep_bin = xlate_dir / "ps5_shader_prep"
+    """Resolve pre-built ps5_shader_prep (or build on demand from scripts/ps5_shader_prep.c)."""
     src_c = PROJECT_ROOT / "scripts" / "ps5_shader_prep.c"
-    if prep_bin.is_file() and os.access(prep_bin, os.X_OK):
-        if not src_c.is_file() or prep_bin.stat().st_mtime >= src_c.stat().st_mtime:
-            return prep_bin
+    for cand in (xlate_dir / "ps5_shader_prep", DEFAULT_XLATE_DIR / "ps5_shader_prep"):
+        if cand.is_file() and os.access(cand, os.X_OK):
+            if not src_c.is_file() or cand.stat().st_mtime >= src_c.stat().st_mtime:
+                return cand
+    prep_bin = xlate_dir / "ps5_shader_prep"
     if not src_c.is_file():
         return None
-    clang = shutil.which("clang")
-    clangxx = shutil.which("clang++")
-    if not clang or not clangxx:
-        log_cb("[shaders] note: host clang/clang++ not found; cannot auto-build ps5_shader_prep.")
+    cc = shutil.which("clang") or shutil.which("gcc")
+    cxx = shutil.which("clang++") or shutil.which("g++")
+    if not cc or not cxx:
+        log_cb("[shaders] ERROR: host C/C++ compiler (clang/clang++ or gcc/g++) not found; cannot build ps5_shader_prep.")
         return None
     rt_dir = UPSTREAM_ROOT / "runtime"
     if not (rt_dir / "gfx_shader.c").is_file() or not (rt_dir / "nvn2_lower.cpp").is_file():
@@ -405,11 +406,11 @@ def _ensure_ps5_shader_prep(xlate_dir: Path, log_cb: Callable[[str], None]) -> P
     for obj_name, src_path in c_units:
         obj_path = xlate_dir / obj_name
         if not obj_path.is_file() or obj_path.stat().st_mtime < src_path.stat().st_mtime:
-            cmd = [clang, "-O2", *common_inc, "-c", str(src_path), "-o", str(obj_path)]
+            cmd = [cc, "-O2", *common_inc, "-c", str(src_path), "-o", str(obj_path)]
             res = subprocess.run(cmd, check=False)
             if res.returncode != 0 and src_path.name == "sha256.c":
                 gcc = shutil.which("gcc")
-                if gcc:
+                if gcc and gcc != cc:
                     log_cb("[shaders] note: host clang rejected sha256.c cpu feature; retrying with gcc...")
                     res = subprocess.run([gcc, "-O2", *common_inc, "-c", str(src_path), "-o", str(obj_path)], check=False)
             if res.returncode != 0:
@@ -421,7 +422,7 @@ def _ensure_ps5_shader_prep(xlate_dir: Path, log_cb: Callable[[str], None]) -> P
     if not lower_obj.is_file() or lower_obj.stat().st_mtime < lower_src.stat().st_mtime:
         res = subprocess.run(
             [
-                clangxx,
+                cxx,
                 "-O2",
                 "-std=c++20",
                 f"-I{rt_dir}",
@@ -439,13 +440,55 @@ def _ensure_ps5_shader_prep(xlate_dir: Path, log_cb: Callable[[str], None]) -> P
             return None
     objs.append(lower_obj)
     res = subprocess.run(
-        [clangxx, "-O2", *[str(o) for o in objs], "-lpthread", "-lm", "-ldl", "-o", str(prep_bin)],
+        [cxx, "-O2", *[str(o) for o in objs], "-lpthread", "-lm", "-ldl", "-o", str(prep_bin)],
         check=False,
     )
     if res.returncode != 0 or not prep_bin.is_file():
         log_cb(f"[shaders] warning: failed linking ps5_shader_prep (rc={res.returncode})")
         return None
     return prep_bin
+
+
+_SHADER_BYTES_PER_WORKER = int(1.8 * (1 << 30))  # ~1.8 GiB per xlate worker
+
+
+def _mem_available_bytes() -> int | None:
+    """Return Linux MemAvailable in bytes from /proc/meminfo, or None if unavailable."""
+    meminfo = Path("/proc/meminfo")
+    if not meminfo.is_file():
+        return None
+    try:
+        for line in meminfo.read_text(encoding="ascii", errors="ignore").splitlines():
+            if line.startswith("MemAvailable:"):
+                parts = line.split()
+                if len(parts) >= 2:
+                    return int(parts[1]) * 1024
+    except Exception:
+        return None
+    return None
+
+
+def _resolve_shader_workers(
+    cpu: int | None = None,
+    mem_available_bytes: int | None = None,
+    env_override: str | None = None,
+) -> int:
+    """Pick safe xlate worker count capped by CPU, PS5_SHADER_WORKERS, and available RAM."""
+    cpu_count = cpu if cpu is not None else (os.cpu_count() or 8)
+    workers = min(8, max(2, cpu_count // 2))
+    raw_env = os.environ.get("PS5_SHADER_WORKERS") if env_override is None else env_override
+    if raw_env:
+        try:
+            parsed = int(raw_env.strip())
+        except ValueError:
+            parsed = 0
+        if parsed >= 1:
+            workers = min(workers, parsed)
+    mem_bytes = _mem_available_bytes() if mem_available_bytes is None else mem_available_bytes
+    if mem_bytes is not None and mem_bytes > 0:
+        mem_cap = max(1, mem_bytes // _SHADER_BYTES_PER_WORKER)
+        workers = min(workers, mem_cap)
+    return max(1, workers)
 
 
 def prepare_offline_ps5_shader_cache(
@@ -521,8 +564,7 @@ def prepare_offline_ps5_shader_cache(
 
     prep_bin = _ensure_ps5_shader_prep(resolved_xlate_dir, _log)
     if prep_bin is not None and prep_bin.is_file() and os.access(prep_bin, os.X_OK):
-        cpu = os.cpu_count() or 8
-        p_count = min(8, max(2, cpu // 2))
+        p_count = _resolve_shader_workers()
         t_count = p_count
         prep_env = os.environ.copy()
         prep_env.update(ps5_host_caps_env(resolved_caps))
@@ -560,17 +602,41 @@ def prepare_offline_ps5_shader_cache(
                 variants_bin.write_bytes(struct.pack("<I", v_cnt) + bytes(v_recs))
                 prep_cmd.append(str(variants_bin))
         _log(f"[shaders] Translating seed pack ({t_count} threads, {p_count} workers)...")
-        subprocess.run(prep_cmd, env=prep_env, check=True)
+        res = subprocess.run(prep_cmd, env=prep_env, check=False)
+        if res.returncode == -9 and p_count > 1:
+            retry_cmd = [prep_cmd[0], prep_cmd[1], "1", "1", *prep_cmd[4:]]
+            _log(
+                f"[shaders] warning: ps5_shader_prep killed by SIGKILL (-9) with {p_count} workers "
+                "(likely OOM); retrying once in low-RAM safe mode (1 thread, 1 worker)..."
+            )
+            res = subprocess.run(retry_cmd, env=prep_env, check=False)
+        if res.returncode != 0:
+            raise subprocess.CalledProcessError(res.returncode, res.args)
     else:
-        _log("[shaders] note: ps5_shader_prep helper binary not pre-built; seeding shader-cache directory.")
+        raise RuntimeError(
+            "ps5_shader_prep helper binary is missing and could not be compiled on this host. "
+            "Refusing to emit an empty shader-cache.pack (which causes a black 3D screen on PS5). "
+            "Install clang/clang++ (or gcc/g++) or use an AppImage with pre-built build/xlate/ps5_shader_prep."
+        )
 
-    return pack_ps5_shader_cache(
+    manifest = pack_ps5_shader_cache(
         cache_dir=target_dir,
         out_dir=target_dir,
         keep=False,
         caps=resolved_caps,
         base_xlate_id=base_id,
     )
+    seed_count = 0
+    if seed_bin.is_file() and seed_bin.stat().st_size >= 12:
+        seed_raw = seed_bin.read_bytes()[:12]
+        if seed_raw[:8] == b"DKBN2SD1":
+            seed_count = struct.unpack_from("<I", seed_raw, 8)[0]
+    if seed_count > 0 and int(manifest.get("packed_count", 0)) == 0:
+        raise RuntimeError(
+            f"Offline shader-cache.pack is empty (0 packed entries for {seed_count} seed stages) — "
+            "refusing to emit a broken bundle that renders a black screen on PS5."
+        )
+    return manifest
 
 
 def main(argv: list[str] | None = None) -> int:
